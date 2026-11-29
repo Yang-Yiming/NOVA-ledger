@@ -83,7 +83,50 @@ export function LedgerPage() {
     }
   }, [selected])
 
-  if (!txs) return <p className="text-center text-sm text-slate-400">加载中…</p>
+  if (!txs)
+    return (
+      <div className="space-y-5" aria-busy="true" aria-label="流水加载中">
+        <div className="flex items-center justify-between">
+          <h1 className="text-xl font-semibold tracking-tight text-slate-900">流水</h1>
+          <div className="h-9 w-40 animate-pulse rounded-full bg-slate-200/70" />
+        </div>
+
+        <div className="relative overflow-hidden rounded-3xl bg-slate-950 p-6 text-white">
+          <p className="text-xs text-white/50">总结余</p>
+          <div className="mt-2 h-9 w-36 animate-pulse rounded-lg bg-white/10" />
+          <div className="mt-5 flex gap-6">
+            <div>
+              <p className="text-xs text-white/40">本月收入</p>
+              <div className="mt-1.5 h-5 w-16 animate-pulse rounded bg-white/10" />
+            </div>
+            <div>
+              <p className="text-xs text-white/40">本月支出</p>
+              <div className="mt-1.5 h-5 w-16 animate-pulse rounded bg-white/10" />
+            </div>
+            <div>
+              <p className="text-xs text-white/40">本月结余</p>
+              <div className="mt-1.5 h-5 w-16 animate-pulse rounded bg-white/10" />
+            </div>
+          </div>
+        </div>
+
+        <div className="space-y-2">
+          <div className="h-3.5 w-20 animate-pulse rounded bg-slate-200/70" />
+          <div className="divide-y divide-slate-100 overflow-hidden rounded-2xl bg-white ring-1 ring-slate-200/60">
+            {[0, 1, 2].map((i) => (
+              <div key={i} className="flex items-center gap-3 px-4 py-3">
+                <div className="h-9 w-9 shrink-0 animate-pulse rounded-full bg-slate-100" />
+                <div className="flex-1 space-y-2">
+                  <div className="h-3.5 w-24 animate-pulse rounded bg-slate-100" />
+                  <div className="h-3 w-36 animate-pulse rounded bg-slate-100" />
+                </div>
+                <div className="h-4 w-14 shrink-0 animate-pulse rounded bg-slate-100" />
+              </div>
+            ))}
+          </div>
+        </div>
+      </div>
+    )
 
   const monthTxs = txs.filter((t) => t.occurredAt.startsWith(month))
   const s = summarize(monthTxs)

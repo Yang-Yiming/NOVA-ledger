@@ -91,10 +91,11 @@ function EntryForm({ initial }: { initial?: Tx }) {
     () => draft?.expenseDance ?? null,
   )
   const cents = yuanToCents(amount)
-  /** 总余额:打开页面即展示的核心信息,记账成功后随 txs 刷新 */
-  const balanceCents = summarize(txs ?? []).balanceCents
+  /** 总余额:txs 未就绪时为 null,避免误显示 ¥0.00;记账成功后随 txs 刷新 */
+  const balanceCents = txs ? summarize(txs).balanceCents : null
   /** 金额三层排版:¥ 小灰、整数大、小数小灰 */
-  const [balanceInt, balanceFrac] = centsToYuan(balanceCents).split('.')
+  const [balanceInt, balanceFrac] =
+    balanceCents !== null ? centsToYuan(balanceCents).split('.') : ['', '']
   const customCategory = custom.trim()
   const isFeeMode = type === 'income' && incomeMode === 'fee'
   const isCourseExpense = type === 'expense' && expenseMode === 'course'
@@ -260,27 +261,34 @@ function EntryForm({ initial }: { initial?: Tx }) {
         className="relative flex w-full cursor-pointer items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-950 to-indigo-900 px-5 py-4 text-left text-white ring-1 ring-indigo-400/15 transition-[filter,box-shadow] hover:brightness-110 hover:ring-indigo-400/30"
       >
         <p className="relative text-sm text-indigo-200/70">NOVA 余额</p>
-        <p
-          className={`relative text-2xl font-semibold tracking-tight tabular-nums ${
-            balanceCents < 0 ? 'text-rose-400' : 'text-white'
-          }`}
-        >
+        {balanceCents === null ? (
           <span
-            className={`text-base font-normal ${
-              balanceCents < 0 ? 'text-rose-400/70' : 'text-indigo-200/70'
+            aria-label="余额加载中"
+            className="relative h-8 w-28 animate-pulse rounded-lg bg-white/10"
+          />
+        ) : (
+          <p
+            className={`relative text-2xl font-semibold tracking-tight tabular-nums ${
+              balanceCents < 0 ? 'text-rose-400' : 'text-white'
             }`}
           >
-            ¥
-          </span>
-          {balanceInt}
-          <span
-            className={`text-base font-normal ${
-              balanceCents < 0 ? 'text-rose-400/70' : 'text-indigo-200/70'
-            }`}
-          >
-            .{balanceFrac}
-          </span>
-        </p>
+            <span
+              className={`text-base font-normal ${
+                balanceCents < 0 ? 'text-rose-400/70' : 'text-indigo-200/70'
+              }`}
+            >
+              ¥
+            </span>
+            {balanceInt}
+            <span
+              className={`text-base font-normal ${
+                balanceCents < 0 ? 'text-rose-400/70' : 'text-indigo-200/70'
+              }`}
+            >
+              .{balanceFrac}
+            </span>
+          </p>
+        )}
       </button>
 
       {/* 类型切换 */}
