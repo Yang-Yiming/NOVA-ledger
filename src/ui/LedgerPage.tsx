@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
 import { centsToYuan, formatDate, monthLabel, shiftMonth, signedYuan } from '../core/format'
@@ -17,21 +17,38 @@ export function LedgerPage() {
   const [selected, setSelected] = useState<Tx | null>(null)
   /** 详情 sheet 的删除二次确认:进入确认态才允许真删 */
   const [confirming, setConfirming] = useState(false)
+  const [deleting, setDeleting] = useState(false)
+  const [deleteError, setDeleteError] = useState<string | null>(null)
+  const deletingRef = useRef(false)
 
   function openTx(tx: Tx) {
     setSelected(tx)
     setConfirming(false)
+    setDeleteError(null)
   }
 
   function closeSheet() {
+    if (deletingRef.current) return
     setSelected(null)
     setConfirming(false)
+    setDeleteError(null)
   }
 
   async function confirmDelete() {
-    if (!selected) return
-    await deleteTx(selected.id)
-    closeSheet()
+    if (!selected || deletingRef.current) return
+    deletingRef.current = true
+    setDeleting(true)
+    setDeleteError(null)
+    try {
+      await deleteTx(selected.id)
+      deletingRef.current = false
+      setDeleting(false)
+      closeSheet()
+    } catch (err) {
+      deletingRef.current = false
+      setDeleting(false)
+      setDeleteError(err instanceof Error ? err.message : String(err))
+    }
   }
 
   /**
@@ -278,18 +295,25 @@ export function LedgerPage() {
                 {confirming ? (
                   <div className="rounded-xl bg-rose-50 p-3 ring-1 ring-rose-100">
                     <p className="text-xs text-rose-700">删除后不可恢复,确定删除这条记录?</p>
+                    {deleteError && <p className="mt-1.5 text-xs text-red-600">{deleteError}</p>}
                     <div className="mt-3 flex gap-2">
                       <button
-                        onClick={() => setConfirming(false)}
-                        className="flex-1 rounded-lg bg-white py-2 text-sm text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50"
+                        disabled={deleting}
+                        onClick={() => {
+                          setConfirming(false)
+                          setDeleteError(null)
+                        }}
+                        className="flex-1 rounded-lg bg-white py-2 text-sm text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 disabled:opacity-40"
                       >
                         取消
                       </button>
                       <button
+                        disabled={deleting}
+                        aria-busy={deleting}
                         onClick={confirmDelete}
-                        className="flex-1 rounded-lg bg-rose-600 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-700"
+                        className="flex-1 rounded-lg bg-rose-600 py-2 text-sm font-medium text-white transition-colors hover:bg-rose-700 disabled:cursor-wait disabled:opacity-70"
                       >
-                        确认删除
+                        {deleting ? '删除中…' : '确认删除'}
                       </button>
                     </div>
                   </div>

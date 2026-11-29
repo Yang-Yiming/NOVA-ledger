@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CATEGORIES, TYPE_LABEL } from '../core/categories'
 import { txToDraft, type MemberDraft } from '../core/draft'
@@ -63,6 +63,15 @@ function EntryForm({ initial }: { initial?: Tx }) {
   const [note, setNote] = useState(() => draft?.note ?? '')
   const [date, setDate] = useState(() => draft?.date ?? todayISO())
   const [saved, setSaved] = useState(false)
+  const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState<string | null>(null)
+  const submittingRef = useRef(false)
+
+  useEffect(() => {
+    if (!saved) return
+    const timer = window.setTimeout(() => setSaved(false), 1800)
+    return () => window.clearTimeout(timer)
+  }, [saved])
 
   // 课程缴费面板(仅收入态显示):预填金额与分类,所有字段仍可手改
   const [feeGroup, setFeeGroup] = useState<CourseFeeGroup | null>(() => draft?.feeGroup ?? null)
@@ -184,7 +193,10 @@ function EntryForm({ initial }: { initial?: Tx }) {
 
   async function onSubmit(e: FormEvent) {
     e.preventDefault()
-    if (!valid || cents === null || !finalCategory) return
+    if (submittingRef.current || !valid || cents === null || !finalCategory) return
+    submittingRef.current = true
+    setSubmitting(true)
+    setSubmitError(null)
     let metadata: Record<string, unknown> = {}
     if (isFeeMode && feeGroup) {
       const feeMembers: CourseFeeMember[] = members.map(m => ({
@@ -209,19 +221,26 @@ function EntryForm({ initial }: { initial?: Tx }) {
       occurredAt: date,
       metadata,
     }
-    // 编辑态:整条覆盖后回流水页;不做「连续记账」的清空
-    if (initial) {
-      await updateTx(initial.id, input)
-      navigate('/ledger')
-      return
+    try {
+      // 编辑态:整条覆盖后回流水页;不做「连续记账」的清空
+      if (initial) {
+        await updateTx(initial.id, input)
+        navigate('/ledger')
+        return
+      }
+      await addTx(input)
+      setSaved(true)
+      // 保留类型、分类与缴费档,方便连续记账;只清金额与缴费人
+      setAmount('')
+      setNote('')
+      setMembers(ms => ms.map(m => ({ ...m, name: '', sid: '' })))
+      setCsvText('')
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : String(err))
+    } finally {
+      submittingRef.current = false
+      setSubmitting(false)
     }
-    await addTx(input)
-    setSaved(true)
-    // 保留类型、分类与缴费档,方便连续记账;只清金额与缴费人
-    setAmount('')
-    setNote('')
-    setMembers(ms => ms.map(m => ({ ...m, name: '', sid: '' })))
-    setCsvText('')
   }
 
   return (
@@ -571,25 +590,56 @@ function EntryForm({ initial }: { initial?: Tx }) {
         />
       </div>
 
-      {error && <p className="text-center text-sm text-red-600">{error}</p>}
+      {(submitError || error) && (
+        <p className="text-center text-sm text-red-600">{submitError ?? error}</p>
+      )}
 
       <div className="space-y-2">
         <button
           type="submit"
-          disabled={!valid}
-          className={`w-full rounded-2xl py-4 text-base font-semibold text-white shadow-lg transition-all active:scale-[0.98] disabled:opacity-30 ${
+          disabled={submitting || !valid}
+          aria-busy={submitting}
+          className={`w-full rounded-2xl py-4 text-base font-semibold text-white shadow-lg transition-all active:scale-[0.98] ${
             saved
               ? 'bg-emerald-600 shadow-emerald-600/25'
-              : 'bg-gradient-to-b from-indigo-500 to-indigo-600 shadow-indigo-600/25 hover:from-indigo-500 hover:to-indigo-500'
+              : submitting
+                ? 'cursor-wait bg-indigo-600 opacity-85 shadow-indigo-600/25'
+                : 'bg-gradient-to-b from-indigo-500 to-indigo-600 shadow-indigo-600/25 hover:from-indigo-500 hover:to-indigo-500 disabled:opacity-30'
           }`}
         >
-          {saved ? '已记录 ✓' : initial ? '保存修改' : '保存'}
+          {submitting ? (
+            <span className="inline-flex items-center justify-center gap-2">
+              <svg className="h-4 w-4 animate-spin" viewBox="0 0 24 24" fill="none" aria-hidden>
+                <circle
+                  className="opacity-25"
+                  cx="12"
+                  cy="12"
+                  r="10"
+                  stroke="currentColor"
+                  strokeWidth="3"
+                />
+                <path
+                  className="opacity-90"
+                  fill="currentColor"
+                  d="M4 12a8 8 0 0 1 8-8v3a5 5 0 0 0-5 5H4z"
+                />
+              </svg>
+              保存中…
+            </span>
+          ) : saved ? (
+            '已记录 ✓'
+          ) : initial ? (
+            '保存修改'
+          ) : (
+            '保存'
+          )}
         </button>
         {initial && (
           <button
             type="button"
+            disabled={submitting}
             onClick={() => navigate('/ledger')}
-            className="w-full rounded-2xl py-3 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100"
+            className="w-full rounded-2xl py-3 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-40"
           >
             取消
           </button>
