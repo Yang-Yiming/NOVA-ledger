@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react'
@@ -11,6 +12,25 @@ import type { Tx, TxInput } from '../core/types'
 import { getStore, type LedgerStore } from '../stores'
 
 type Status = 'loading' | 'locked' | 'ready'
+
+/** 与 Supabase 查询保持一致:发生日期倒序,同日按创建时间倒序 */
+function sortTxs(list: Tx[]): Tx[] {
+  return [...list].sort(
+    (a, b) => b.occurredAt.localeCompare(a.occurredAt) || b.createdAt.localeCompare(a.createdAt),
+  )
+}
+
+function applyPatch(tx: Tx, patch: Partial<TxInput>): Tx {
+  return {
+    ...tx,
+    ...(patch.type !== undefined && { type: patch.type }),
+    ...(patch.amountCents !== undefined && { amountCents: patch.amountCents }),
+    ...(patch.category !== undefined && { category: patch.category }),
+    ...(patch.note !== undefined && { note: patch.note }),
+    ...(patch.occurredAt !== undefined && { occurredAt: patch.occurredAt }),
+    ...(patch.metadata !== undefined && { metadata: patch.metadata }),
+  }
+}
 
 interface StoreCtxValue {
   store: LedgerStore
@@ -32,9 +52,12 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<Status>('loading')
   const [txs, setTxs] = useState<Tx[] | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const loadedRef = useRef(false)
 
   const refresh = useCallback(async () => {
-    setTxs(await store.listTx())
+    const list = await store.listTx()
+    loadedRef.current = true
+    setTxs(sortTxs(list))
   }, [store])
 
   useEffect(() => {
@@ -74,20 +97,37 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       },
       lock: () => {
         store.lock()
+        loadedRef.current = false
         setTxs(null)
         setStatus('locked')
       },
       addTx: async (input) => {
-        await store.addTx(input)
-        await refresh()
+        const created = await store.addTx(input)
+        if (loadedRef.current) {
+          setTxs((prev) =>
+            prev ? sortTxs([created, ...prev.filter((t) => t.id !== created.id)]) : [created],
+          )
+        } else {
+          await refresh()
+        }
       },
       updateTx: async (id, patch) => {
         await store.updateTx(id, patch)
-        await refresh()
+        if (loadedRef.current) {
+          setTxs((prev) =>
+            prev ? sortTxs(prev.map((t) => (t.id === id ? applyPatch(t, patch) : t))) : prev,
+          )
+        } else {
+          await refresh()
+        }
       },
       deleteTx: async (id) => {
         await store.deleteTx(id)
-        await refresh()
+        if (loadedRef.current) {
+          setTxs((prev) => (prev ? prev.filter((t) => t.id !== id) : prev))
+        } else {
+          await refresh()
+        }
       },
     }),
     [status, txs, error, store, refresh],
