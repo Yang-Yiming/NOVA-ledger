@@ -63,7 +63,11 @@ const MAX_NAMES = 2
  * 缴费判定走 feeMembers —— 与人员页同一口径,脏数据两边一致地跳过。
  */
 export function txDigest(tx: Tx): TxDigest {
-  const { group, dance } = tx.metadata as { group?: unknown; dance?: unknown }
+  const { group, dance, sessions } = tx.metadata as {
+    group?: unknown
+    dance?: unknown
+    sessions?: unknown
+  }
   const members = feeMembers(tx)
   const parts: string[] = []
   if (members.length > 0) {
@@ -71,6 +75,9 @@ export function txDigest(tx: Tx): TxDigest {
   } else if (typeof dance === 'string' && isDance(dance)) {
     // 只有课程费用的 metadata 带 dance;其他收入/支出不会命中
     parts.push(DANCE_LABEL[dance])
+    if (typeof sessions === 'number' && Number.isInteger(sessions) && sessions > 1) {
+      parts.push(`${sessions} 节`)
+    }
   }
   const names = members.map(m => m.name)
   const joined =

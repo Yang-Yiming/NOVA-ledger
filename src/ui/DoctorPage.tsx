@@ -17,6 +17,7 @@ const KIND_LABEL: Record<IssueKind, string> = {
   'invisible-char': '不可见字符',
   'sid-format': '学号格式',
   'name-drift': '姓名不一致',
+  'missing-dance': '缺少舞种',
 }
 
 function KindBadge({ kind }: { kind: IssueKind }) {
@@ -25,7 +26,9 @@ function KindBadge({ kind }: { kind: IssueKind }) {
       ? 'bg-amber-100 text-amber-700'
       : kind === 'sid-format'
         ? 'bg-sky-100 text-sky-700'
-        : 'bg-violet-100 text-violet-700'
+        : kind === 'missing-dance'
+          ? 'bg-rose-100 text-rose-700'
+          : 'bg-violet-100 text-violet-700'
   return (
     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${tone}`}>{KIND_LABEL[kind]}</span>
   )
@@ -74,10 +77,12 @@ function IssueCard({
   issue,
   picked,
   onToggle,
+  onEdit,
 }: {
   issue: DoctorIssue
   picked: boolean
   onToggle: () => void
+  onEdit?: (txId: string) => void
 }) {
   return (
     <li className="px-4 py-3">
@@ -94,6 +99,18 @@ function IssueCard({
           <div className="flex items-center gap-2">
             <span className="truncate text-sm text-slate-800">{issue.title}</span>
             <KindBadge kind={issue.kind} />
+            {issue.severity === 'warn' && issue.txId && onEdit && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  onEdit(issue.txId!)
+                }}
+                className="ml-auto shrink-0 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500"
+              >
+                去编辑 ›
+              </button>
+            )}
           </div>
           <p className="mt-0.5 text-xs text-slate-400">{issue.detail}</p>
           {issue.fixes.length > 0 && (
@@ -201,7 +218,7 @@ export function DoctorPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">数据体检</h1>
         <p className="mt-1 text-sm text-slate-500">
-          全库扫描不可见字符、学号格式与姓名不一致;逐条审阅后再修正,不做静默改动。
+          全库扫描不可见字符、学号格式、姓名不一致与课程费用缺失舞种;逐条审阅后再修正,不做静默改动。
         </p>
       </div>
 
@@ -286,7 +303,13 @@ export function DoctorPage() {
               </h2>
               <ul className="divide-y divide-slate-50">
                 {warnOnly.map(issue => (
-                  <IssueCard key={issue.id} issue={issue} picked={false} onToggle={() => {}} />
+                  <IssueCard
+                    key={issue.id}
+                    issue={issue}
+                    picked={false}
+                    onToggle={() => {}}
+                    onEdit={(txId) => navigate(`/entry/${txId}`)}
+                  />
                 ))}
               </ul>
             </section>
