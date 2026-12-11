@@ -1,6 +1,5 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { exportXlsx } from '../core/xlsx'
 import { useLedger } from '../state/ledger'
 import { ScheduleSection } from './ScheduleSection'
 import { Supernova } from './supernova'
@@ -20,6 +19,7 @@ export function MorePage() {
     if (!txs || txs.length === 0 || exporting) return
     setExporting(true)
     try {
+      const { exportXlsx } = await import('../core/xlsx')
       await exportXlsx(txs)
     } finally {
       setExporting(false)

@@ -1,25 +1,122 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
+import { TYPE_LABEL } from '../core/categories'
+import { DANCE_LABEL, DANCES, type Dance } from '../core/fees'
+import {
+  buildLedgerSearchParams,
+  collectCategories,
+  filterTxs,
+  hasActiveFilter,
+  parseLedgerSearchParams,
+  type TimeScope,
+} from '../core/filter'
 import { centsToYuan, formatDate, monthLabel, shiftMonth, signedYuan } from '../core/format'
 import { groupByDate, summarize, txDigest } from '../core/stats'
-import { TYPE_LABEL } from '../core/categories'
-import type { Tx } from '../core/types'
+import type { Tx, TxType } from '../core/types'
 import { useLedger } from '../state/ledger'
 
-const now = new Date()
-const THIS_MONTH = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+function currentMonth(): string {
+  const now = new Date()
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`
+}
+
+const DANCE_OPTIONS: readonly Dance[] = [...DANCES, 'all']
+
+const TYPE_CHIPS: readonly { value: TxType | 'all'; label: string; active: string }[] = [
+  { value: 'all', label: '全部', active: 'bg-slate-900 text-white' },
+  { value: 'income', label: '收入', active: 'bg-emerald-600 text-white' },
+  { value: 'expense', label: '支出', active: 'bg-rose-600 text-white' },
+]
 
 export function LedgerPage() {
   const { txs, deleteTx } = useLedger()
   const navigate = useNavigate()
-  const [month, setMonth] = useState(THIS_MONTH)
+  const [searchParams, setSearchParams] = useSearchParams()
+  const [month, setMonth] = useState(currentMonth)
   const [selected, setSelected] = useState<Tx | null>(null)
   /** 详情 sheet 的删除二次确认:进入确认态才允许真删 */
   const [confirming, setConfirming] = useState(false)
   const [deleting, setDeleting] = useState(false)
   const [deleteError, setDeleteError] = useState<string | null>(null)
   const deletingRef = useRef(false)
+  /** 展开的筛选抽屉:分类或舞种 */
+  const [openTray, setOpenTray] = useState<'category' | 'dance' | null>(null)
+
+  const urlState = useMemo(() => parseLedgerSearchParams(searchParams), [searchParams])
+  const keyword = urlState.keyword
+  const typeFilter = urlState.type
+  const categoryFilter = urlState.category
+  const danceFilter = urlState.dance
+  const fromDate = urlState.from
+  const toDate = urlState.to
+  const scopeOverride = urlState.scope
+
+  function syncParams(
+    patch: Partial<{
+      keyword: string
+      type: TxType | 'all'
+      category: string | null
+      dance: Dance | null
+      from: string | null
+      to: string | null
+      scope: TimeScope | null
+    }>,
+  ) {
+    const next = buildLedgerSearchParams({
+      keyword: patch.keyword ?? keyword,
+      type: patch.type ?? typeFilter,
+      category: patch.category !== undefined ? patch.category : categoryFilter,
+      dance: patch.dance !== undefined ? patch.dance : danceFilter,
+      from: patch.from !== undefined ? patch.from : fromDate,
+      to: patch.to !== undefined ? patch.to : toDate,
+      scope: patch.scope !== undefined ? patch.scope : scopeOverride,
+    })
+    setSearchParams(next, { replace: true })
+  }
+
+  function onKeywordChange(value: string) {
+    syncParams({ keyword: value })
+  }
+
+  function resetFilters() {
+    setOpenTray(null)
+    setSearchParams(new URLSearchParams(), { replace: true })
+  }
+
+  const hasRange = Boolean(fromDate || toDate)
+  const filtering = hasActiveFilter({
+    keyword,
+    type: typeFilter,
+    category: categoryFilter,
+    dance: danceFilter,
+    from: fromDate,
+    to: toDate,
+  })
+  /** 筛选或搜索时默认切到「全部时间」,除非用户显式选了「仅看本月」 */
+  const effectiveScope: TimeScope = scopeOverride ?? (filtering ? 'all' : 'month')
+  const showFilteredStats = filtering || effectiveScope === 'all'
+
+  const all = useMemo(() => (txs ? summarize(txs) : null), [txs])
+  const categories = useMemo(
+    () => (txs ? collectCategories(txs, typeFilter) : []),
+    [txs, typeFilter],
+  )
+  const filteredTxs = useMemo(() => {
+    if (!txs) return []
+    return filterTxs(txs, {
+      keyword,
+      type: typeFilter,
+      category: categoryFilter,
+      dance: danceFilter,
+      from: fromDate,
+      to: toDate,
+      month: !hasRange && effectiveScope === 'month' ? month : null,
+    })
+  }, [txs, keyword, typeFilter, categoryFilter, danceFilter, fromDate, toDate, hasRange, effectiveScope, month])
+
+  const summary = useMemo(() => summarize(filteredTxs), [filteredTxs])
+  const groups = useMemo(() => groupByDate(filteredTxs), [filteredTxs])
 
   function openTx(tx: Tx) {
     setSelected(tx)
@@ -83,7 +180,7 @@ export function LedgerPage() {
     }
   }, [selected])
 
-  if (!txs)
+  if (!txs || !all)
     return (
       <div className="space-y-5" aria-busy="true" aria-label="流水加载中">
         <div className="flex items-center justify-between">
@@ -128,35 +225,241 @@ export function LedgerPage() {
       </div>
     )
 
-  const monthTxs = txs.filter((t) => t.occurredAt.startsWith(month))
-  const s = summarize(monthTxs)
-  /** 本月结余 = 收入 − 支出;与卡片「收入 + / 支出 -」同一套符号,正为净进账、负为净花钱 */
-  const monthNetCents = s.incomeCents - s.expenseCents
-  const all = summarize(txs)
-  const groups = groupByDate(monthTxs)
+  /** 当前视图净额 = 收入 − 支出;与卡片「收入 + / 支出 -」同一套符号,正为净进账、负为净花钱 */
+  const periodNetCents = summary.incomeCents - summary.expenseCents
 
   return (
-    <div className="page-enter space-y-5">
-      {/* 月份切换 */}
-      <div className="flex items-center justify-between">
+    <div className="page-enter space-y-4">
+      {/* 标题 + 月份切换 / 时间区间 */}
+      <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">流水</h1>
-        <div className="flex items-center gap-0.5 rounded-full bg-white shadow-sm ring-1 ring-slate-200">
-          <button
-            onClick={() => setMonth(shiftMonth(month, -1))}
-            className="rounded-full px-3 py-1.5 text-slate-500 transition-colors hover:bg-slate-100"
-          >
-            ‹
-          </button>
-          <span className="min-w-24 text-center text-sm font-medium text-slate-700 tabular-nums">
-            {monthLabel(month)}
+        {hasRange ? (
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium tabular-nums text-indigo-700 ring-1 ring-indigo-200/80">
+            {fromDate ?? '起'} ~ {toDate ?? '今'}
+            <button
+              type="button"
+              aria-label="清除日期区间"
+              onClick={() => syncParams({ from: null, to: null })}
+              className="ml-0.5 rounded-full px-1 text-indigo-400 transition-colors hover:bg-indigo-100 hover:text-indigo-700"
+            >
+              ×
+            </button>
           </span>
-          <button
-            onClick={() => setMonth(shiftMonth(month, 1))}
-            className="rounded-full px-3 py-1.5 text-slate-500 transition-colors hover:bg-slate-100"
+        ) : (
+          <div
+            className={`flex items-center gap-0.5 rounded-full bg-white shadow-sm ring-1 ring-slate-200 transition-opacity ${
+              effectiveScope === 'all' ? 'opacity-50 hover:opacity-100' : ''
+            }`}
           >
-            ›
-          </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMonth(shiftMonth(month, -1))
+                if (effectiveScope === 'all') syncParams({ scope: 'month' })
+              }}
+              className="rounded-full px-3 py-1.5 text-slate-500 transition-colors hover:bg-slate-100"
+            >
+              ‹
+            </button>
+            <button
+              type="button"
+              title="点击切回按月查看"
+              onClick={() => {
+                if (effectiveScope === 'all') syncParams({ scope: 'month' })
+              }}
+              className="min-w-24 text-center text-sm font-medium text-slate-700 tabular-nums"
+            >
+              {monthLabel(month)}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setMonth(shiftMonth(month, 1))
+                if (effectiveScope === 'all') syncParams({ scope: 'month' })
+              }}
+              className="rounded-full px-3 py-1.5 text-slate-500 transition-colors hover:bg-slate-100"
+            >
+              ›
+            </button>
+          </div>
+        )}
+      </div>
+
+      {/* 关键词搜索与多维筛选 */}
+      <div className="space-y-2.5">
+        <div className="relative">
+          <svg
+            aria-hidden
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400"
+          >
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+          <input
+            type="search"
+            value={keyword}
+            onChange={(e) => onKeywordChange(e.target.value)}
+            placeholder="搜索备注、分类、成员姓名、学号、舞种…"
+            className="w-full rounded-2xl border border-slate-200 bg-white py-2.5 pl-10 pr-9 text-sm text-slate-800 shadow-sm outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+          />
+          {keyword && (
+            <button
+              type="button"
+              aria-label="清空搜索"
+              onClick={() => onKeywordChange('')}
+              className="absolute right-2.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600"
+            >
+              ×
+            </button>
+          )}
         </div>
+
+        {/* 快捷筛选芯片 */}
+        <div className="flex flex-wrap items-center gap-1.5">
+          {TYPE_CHIPS.map((c) => (
+            <button
+              key={c.value}
+              type="button"
+              onClick={() => {
+                const nextType = c.value
+                // 切换收支类型时,如果已选分类不属于新类型,一并清空避免无结果困惑
+                const nextCats = collectCategories(txs, nextType)
+                const keepCategory =
+                  categoryFilter && (nextType === 'all' || nextCats.includes(categoryFilter))
+                    ? categoryFilter
+                    : null
+                syncParams({ type: nextType, category: keepCategory })
+              }}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                typeFilter === c.value
+                  ? c.active
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+              }`}
+            >
+              {c.label}
+            </button>
+          ))}
+
+          <span className="mx-0.5 h-3.5 w-px bg-slate-200" aria-hidden />
+
+          <button
+            type="button"
+            onClick={() => setOpenTray((prev) => (prev === 'category' ? null : 'category'))}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              categoryFilter
+                ? 'bg-indigo-600 text-white'
+                : openTray === 'category'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {categoryFilter ? `分类 · ${categoryFilter}` : '分类'}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setOpenTray((prev) => (prev === 'dance' ? null : 'dance'))}
+            className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+              danceFilter
+                ? 'bg-indigo-600 text-white'
+                : openTray === 'dance'
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-white text-slate-600 ring-1 ring-slate-200 hover:bg-slate-100'
+            }`}
+          >
+            {danceFilter ? `舞种 · ${DANCE_LABEL[danceFilter]}` : '舞种'}
+          </button>
+
+          {(filtering || scopeOverride !== null) && (
+            <button
+              type="button"
+              onClick={resetFilters}
+              className="ml-auto rounded-full px-2.5 py-1 text-xs font-medium text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-700"
+            >
+              重置
+            </button>
+          )}
+        </div>
+
+        {/* 分类筛选抽屉 */}
+        {openTray === 'category' && (
+          <div className="flex flex-wrap gap-1.5 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200/70">
+            <button
+              type="button"
+              onClick={() => {
+                syncParams({ category: null })
+                setOpenTray(null)
+              }}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                categoryFilter === null
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              全部分类
+            </button>
+            {categories.map((cat) => (
+              <button
+                key={cat}
+                type="button"
+                onClick={() => {
+                  syncParams({ category: categoryFilter === cat ? null : cat })
+                  setOpenTray(null)
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  categoryFilter === cat
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                {cat}
+              </button>
+            ))}
+          </div>
+        )}
+
+        {/* 舞种筛选抽屉 */}
+        {openTray === 'dance' && (
+          <div className="flex flex-wrap gap-1.5 rounded-2xl bg-white p-3 shadow-sm ring-1 ring-slate-200/70">
+            <button
+              type="button"
+              onClick={() => {
+                syncParams({ dance: null })
+                setOpenTray(null)
+              }}
+              className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                danceFilter === null
+                  ? 'bg-slate-900 text-white'
+                  : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+              }`}
+            >
+              不限舞种
+            </button>
+            {DANCE_OPTIONS.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => {
+                  syncParams({ dance: danceFilter === d ? null : d })
+                  setOpenTray(null)
+                }}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  danceFilter === d
+                    ? 'bg-indigo-600 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/70'
+                }`}
+              >
+                {DANCE_LABEL[d]}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* 总结余 hero */}
@@ -165,7 +468,27 @@ export function LedgerPage() {
           aria-hidden
           className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-indigo-600/40 blur-[80px]"
         />
-        <p className="relative text-xs text-white/50">总结余</p>
+        <div className="relative flex items-center justify-between gap-2">
+          <p className="text-xs text-white/50">总结余</p>
+          {!hasRange && (filtering || scopeOverride !== null) && (
+            <div className="inline-flex rounded-full bg-white/10 p-0.5 text-[11px] font-medium">
+              {([['month', '仅看本月'], ['all', '全部']] as const).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => syncParams({ scope: key })}
+                  className={`rounded-full px-2.5 py-0.5 transition-colors ${
+                    effectiveScope === key
+                      ? 'bg-white text-slate-900'
+                      : 'text-white/60 hover:text-white'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
         <p
           className={`relative mt-1 text-3xl font-semibold tracking-tight tabular-nums ${
             all.balanceCents < 0 ? 'text-rose-400' : 'text-white'
@@ -173,41 +496,63 @@ export function LedgerPage() {
         >
           {centsToYuan(all.balanceCents)}
         </p>
-        <div className="relative mt-5 flex gap-6 text-sm">
+        <div className="relative mt-5 flex flex-wrap items-end gap-x-6 gap-y-2 text-sm">
           <div>
-            <p className="text-xs text-white/40">本月收入</p>
+            <p className="text-xs text-white/40">{showFilteredStats ? '筛选收入' : '本月收入'}</p>
             <p className="mt-0.5 font-medium text-emerald-400 tabular-nums">
-              +{centsToYuan(s.incomeCents)}
+              +{centsToYuan(summary.incomeCents)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-white/40">本月支出</p>
+            <p className="text-xs text-white/40">{showFilteredStats ? '筛选支出' : '本月支出'}</p>
             <p className="mt-0.5 font-medium text-rose-400 tabular-nums">
-              -{centsToYuan(s.expenseCents)}
+              -{centsToYuan(summary.expenseCents)}
             </p>
           </div>
           <div>
-            <p className="text-xs text-white/40">本月结余</p>
+            <p className="text-xs text-white/40">{showFilteredStats ? '筛选净额' : '本月结余'}</p>
             <p
               className={`mt-0.5 font-medium tabular-nums ${
-                monthNetCents > 0
+                periodNetCents > 0
                   ? 'text-emerald-400'
-                  : monthNetCents < 0
+                  : periodNetCents < 0
                     ? 'text-rose-400'
                     : 'text-white/60'
               }`}
             >
-              {signedYuan(monthNetCents)}
+              {signedYuan(periodNetCents)}
             </p>
           </div>
+          {showFilteredStats && (
+            <span className="ml-auto text-xs tabular-nums text-white/45">
+              共 {filteredTxs.length} 笔
+            </span>
+          )}
         </div>
       </div>
 
       {/* 按日分组流水 */}
       {groups.length === 0 ? (
         <div className="py-16 text-center">
-          <p className="text-sm text-slate-400">本月暂无记录</p>
-          <p className="mt-1 text-xs text-slate-300">去「记账」添加第一笔吧</p>
+          {filtering ? (
+            <>
+              <p className="text-sm text-slate-400">没有符合条件的流水记录</p>
+              <button
+                type="button"
+                onClick={resetFilters}
+                className="mt-2 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500"
+              >
+                清空筛选条件
+              </button>
+            </>
+          ) : (
+            <>
+              <p className="text-sm text-slate-400">
+                {effectiveScope === 'all' ? '暂无记录' : '本月暂无记录'}
+              </p>
+              <p className="mt-1 text-xs text-slate-300">去「记账」添加第一笔吧</p>
+            </>
+          )}
         </div>
       ) : (
         groups.map((g) => (
@@ -306,10 +651,15 @@ export function LedgerPage() {
                   const meta = selected.metadata as {
                     kind?: string
                     dance?: string
+                    sessions?: number
                     members?: { name: string; sid: string; dance: string }[]
                   }
                   if (meta?.kind === 'course-expense' && typeof meta.dance === 'string') {
-                    return <p className="mt-3 text-sm text-slate-600">舞种:{meta.dance}</p>
+                    const extra =
+                      typeof meta.sessions === 'number' && Number.isInteger(meta.sessions) && meta.sessions > 1
+                        ? ` · ${meta.sessions} 节`
+                        : ''
+                    return <p className="mt-3 text-sm text-slate-600">舞种:{meta.dance}{extra}</p>
                   }
                   if (meta?.kind !== 'course-fee' || !Array.isArray(meta.members)) return null
                   return (

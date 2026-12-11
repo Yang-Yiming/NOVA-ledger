@@ -10,13 +10,13 @@ import {
   type IssueKind,
 } from '../core/doctor'
 import { hasInvisible, invisibleName } from '../core/text'
-import { exportXlsx } from '../core/xlsx'
 import { useLedger } from '../state/ledger'
 
 const KIND_LABEL: Record<IssueKind, string> = {
   'invisible-char': '不可见字符',
   'sid-format': '学号格式',
   'name-drift': '姓名不一致',
+  'missing-dance': '缺少舞种',
 }
 
 function KindBadge({ kind }: { kind: IssueKind }) {
@@ -25,7 +25,9 @@ function KindBadge({ kind }: { kind: IssueKind }) {
       ? 'bg-amber-100 text-amber-700'
       : kind === 'sid-format'
         ? 'bg-sky-100 text-sky-700'
-        : 'bg-violet-100 text-violet-700'
+        : kind === 'missing-dance'
+          ? 'bg-rose-100 text-rose-700'
+          : 'bg-violet-100 text-violet-700'
   return (
     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${tone}`}>{KIND_LABEL[kind]}</span>
   )
@@ -74,10 +76,12 @@ function IssueCard({
   issue,
   picked,
   onToggle,
+  onEdit,
 }: {
   issue: DoctorIssue
   picked: boolean
   onToggle: () => void
+  onEdit?: (txId: string) => void
 }) {
   return (
     <li className="px-4 py-3">
@@ -94,6 +98,18 @@ function IssueCard({
           <div className="flex items-center gap-2">
             <span className="truncate text-sm text-slate-800">{issue.title}</span>
             <KindBadge kind={issue.kind} />
+            {issue.severity === 'warn' && issue.txId && onEdit && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.preventDefault()
+                  onEdit(issue.txId!)
+                }}
+                className="ml-auto shrink-0 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500"
+              >
+                去编辑 ›
+              </button>
+            )}
           </div>
           <p className="mt-0.5 text-xs text-slate-400">{issue.detail}</p>
           {issue.fixes.length > 0 && (
@@ -115,6 +131,7 @@ export function DoctorPage() {
   const [report, setReport] = useState<DoctorReport | null>(null)
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -153,8 +170,14 @@ export function DoctorPage() {
   }
 
   async function onExportBackup() {
-    if (!txs?.length) return
-    await exportXlsx(txs)
+    if (!txs?.length || exporting) return
+    setExporting(true)
+    try {
+      const { exportXlsx } = await import('../core/xlsx')
+      await exportXlsx(txs)
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function apply() {
@@ -201,7 +224,7 @@ export function DoctorPage() {
       <div>
         <h1 className="text-xl font-semibold tracking-tight text-slate-900">数据体检</h1>
         <p className="mt-1 text-sm text-slate-500">
-          全库扫描不可见字符、学号格式与姓名不一致;逐条审阅后再修正,不做静默改动。
+          全库扫描不可见字符、学号格式、姓名不一致与课程费用缺失舞种;逐条审阅后再修正,不做静默改动。
         </p>
       </div>
 
@@ -286,7 +309,13 @@ export function DoctorPage() {
               </h2>
               <ul className="divide-y divide-slate-50">
                 {warnOnly.map(issue => (
-                  <IssueCard key={issue.id} issue={issue} picked={false} onToggle={() => {}} />
+                  <IssueCard
+                    key={issue.id}
+                    issue={issue}
+                    picked={false}
+                    onToggle={() => {}}
+                    onEdit={(txId) => navigate(`/entry/${txId}`)}
+                  />
                 ))}
               </ul>
             </section>
@@ -303,10 +332,11 @@ export function DoctorPage() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={exporting}
                     onClick={onExportBackup}
-                    className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100"
+                    className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 disabled:opacity-40"
                   >
-                    先导出备份
+                    {exporting ? '导出中…' : '先导出备份'}
                   </button>
                   <button
                     type="button"
