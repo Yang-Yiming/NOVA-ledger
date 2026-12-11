@@ -8,7 +8,7 @@ import type { Tx, TxInput } from '../core/types'
  * 「取全部、收增量」的笨 CRUD,保证新增后端永远是一百行以内。
  */
 export interface LedgerStore {
-  readonly kind: 'memory' | 'localstorage' | 'supabase'
+  readonly kind: 'memory' | 'localstorage' | 'supabase' | 'd1'
   /** 是否需要密码解锁(supabase 的密码解密 anon key 方案) */
   readonly requiresAuth: boolean
   /** 已有缓存凭据时为 true(刷新后无需重新输密码) */
