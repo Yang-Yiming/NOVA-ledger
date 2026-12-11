@@ -55,11 +55,20 @@ export function MorePage() {
 
       <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
         <h2 className="border-b border-slate-100 px-4 pb-2 pt-4 text-xs font-medium text-slate-400">
-          维护
+          工具与维护
         </h2>
         <button
-          onClick={() => navigate('/more/doctor')}
+          onClick={() => navigate('/more/simulate')}
           className="w-full px-4 py-3.5 text-left transition-colors hover:bg-slate-50"
+        >
+          <span className="block text-sm font-medium text-indigo-600">结余推演</span>
+          <span className="mt-0.5 block text-xs text-slate-400">
+            基于当前余额模拟课费与预算,支持一键转正与撤销
+          </span>
+        </button>
+        <button
+          onClick={() => navigate('/more/doctor')}
+          className="w-full border-t border-slate-100 px-4 py-3.5 text-left transition-colors hover:bg-slate-50"
         >
           <span className="block text-sm font-medium text-indigo-600">数据体检</span>
           <span className="mt-0.5 block text-xs text-slate-400">

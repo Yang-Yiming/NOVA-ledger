@@ -40,7 +40,7 @@ interface StoreCtxValue {
   error: string | null
   unlock(password: string): Promise<boolean>
   lock(): void
-  addTx(input: TxInput): Promise<void>
+  addTx(input: TxInput): Promise<Tx>
   updateTx(id: string, patch: Partial<TxInput>): Promise<void>
   deleteTx(id: string): Promise<void>
 }
@@ -110,6 +110,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         } else {
           await refresh()
         }
+        return created
       },
       updateTx: async (id, patch) => {
         await store.updateTx(id, patch)
