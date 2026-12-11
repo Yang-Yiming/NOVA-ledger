@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CATEGORIES, TYPE_LABEL } from '../core/categories'
 import { txToDraft, type MemberDraft } from '../core/draft'
@@ -17,7 +17,14 @@ import {
   type CourseFeeGroup,
   type CourseFeeMember,
 } from '../core/fees'
-import { centsToYuan, yuanToCents, todayISO } from '../core/format'
+import { centsToYuan, formatDate, yuanToCents, todayISO } from '../core/format'
+import {
+  dismissSuggestion,
+  loadDismissedSuggestions,
+  loadScheduleSlots,
+  matchCourseSuggestions,
+  type CourseSuggestion,
+} from '../core/schedule'
 import { stripInvisible } from '../core/text'
 import { summarize } from '../core/stats'
 import type { Tx, TxType } from '../core/types'
@@ -90,6 +97,38 @@ function EntryForm({ initial }: { initial?: Tx }) {
   const [expenseDance, setExpenseDance] = useState<(typeof DANCES)[number] | null>(
     () => draft?.expenseDance ?? null,
   )
+  /** 基于上课时间配置的智能课费推荐(仅新建态生效) */
+  const [scheduleSlots] = useState(loadScheduleSlots)
+  const [dismissedKeys, setDismissedKeys] = useState<ReadonlySet<string>>(() =>
+    loadDismissedSuggestions(),
+  )
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(0)
+  const [mountTime] = useState(() => new Date())
+
+  const suggestions = useMemo(() => {
+    if (initial || !txs) return []
+    return matchCourseSuggestions(scheduleSlots, txs, mountTime, dismissedKeys)
+  }, [initial, txs, scheduleSlots, mountTime, dismissedKeys])
+
+  /** 仅在新建模式且用户尚未输入金额与备注时展示,避免干扰手动录入 */
+  const showSuggestion = !initial && amount.trim() === '' && note.trim() === '' && suggestions.length > 0
+  const activeSuggestion: CourseSuggestion | null = showSuggestion
+    ? suggestions[Math.min(activeSuggestionIdx, suggestions.length - 1)]
+    : null
+
+  function applySuggestion(s: CourseSuggestion) {
+    setType('expense')
+    setExpenseMode('course')
+    setExpenseDance(s.dance)
+    setAmount(feeYuan(s.amountCents))
+    setDate(s.classDate)
+    setSaved(false)
+  }
+
+  function skipSuggestion(s: CourseSuggestion) {
+    setDismissedKeys(dismissSuggestion(s.key))
+    setActiveSuggestionIdx(0)
+  }
   const cents = yuanToCents(amount)
   /** 总余额:txs 未就绪时为 null,避免误显示 ¥0.00;记账成功后随 txs 刷新 */
   const balanceCents = txs ? summarize(txs).balanceCents : null
@@ -290,6 +329,60 @@ function EntryForm({ initial }: { initial?: Tx }) {
           </p>
         )}
       </button>
+
+      {/* 智能课费推荐胶囊:非阻塞、支持跨零点回填、多舞种切换与单次跳过 */}
+      {activeSuggestion && (
+        <div className="rounded-2xl bg-indigo-50/90 p-3.5 ring-1 ring-indigo-200/80">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-indigo-950">
+                {activeSuggestion.label},要记一笔课程费用（¥{feeYuan(activeSuggestion.amountCents)}）吗?
+              </p>
+              {activeSuggestion.isCrossMidnight && (
+                <p className="mt-0.5 text-xs text-indigo-700/80">
+                  已过零点,一键填入后日期将自动回填为 {formatDate(activeSuggestion.classDate)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {suggestions.length > 1 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {suggestions.map((s, idx) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setActiveSuggestionIdx(idx)}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                    s.key === activeSuggestion.key
+                      ? 'bg-indigo-600 text-white'
+                      : 'bg-white/80 text-indigo-700 ring-1 ring-indigo-200 hover:bg-white'
+                  }`}
+                >
+                  {DANCE_LABEL[s.dance]}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => applySuggestion(activeSuggestion)}
+              className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-indigo-500 active:scale-[0.98]"
+            >
+              一键填入
+            </button>
+            <button
+              type="button"
+              onClick={() => skipSuggestion(activeSuggestion)}
+              className="rounded-xl px-3 py-1.5 text-xs font-medium text-indigo-700/80 transition-colors hover:bg-indigo-100/80"
+            >
+              跳过本次
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* 类型切换 */}
       <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100/90 p-1">

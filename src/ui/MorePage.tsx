@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { exportXlsx } from '../core/xlsx'
 import { useLedger } from '../state/ledger'
+import { ScheduleSection } from './ScheduleSection'
 import { Supernova } from './supernova'
 
 const KIND_LABEL: Record<string, string> = {
@@ -49,6 +50,8 @@ export function MorePage() {
           {exporting ? '导出中…' : '导出全部流水为 xlsx'}
         </button>
       </section>
+
+      <ScheduleSection />
 
       <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
         <h2 className="border-b border-slate-100 px-4 pb-2 pt-4 text-xs font-medium text-slate-400">
