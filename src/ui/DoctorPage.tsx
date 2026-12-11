@@ -10,7 +10,6 @@ import {
   type IssueKind,
 } from '../core/doctor'
 import { hasInvisible, invisibleName } from '../core/text'
-import { exportXlsx } from '../core/xlsx'
 import { useLedger } from '../state/ledger'
 
 const KIND_LABEL: Record<IssueKind, string> = {
@@ -115,6 +114,7 @@ export function DoctorPage() {
   const [report, setReport] = useState<DoctorReport | null>(null)
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
   const [busy, setBusy] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [confirming, setConfirming] = useState(false)
   const [message, setMessage] = useState<string | null>(null)
 
@@ -153,8 +153,14 @@ export function DoctorPage() {
   }
 
   async function onExportBackup() {
-    if (!txs?.length) return
-    await exportXlsx(txs)
+    if (!txs?.length || exporting) return
+    setExporting(true)
+    try {
+      const { exportXlsx } = await import('../core/xlsx')
+      await exportXlsx(txs)
+    } finally {
+      setExporting(false)
+    }
   }
 
   async function apply() {
@@ -303,10 +309,11 @@ export function DoctorPage() {
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
+                    disabled={exporting}
                     onClick={onExportBackup}
-                    className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100"
+                    className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 disabled:opacity-40"
                   >
-                    先导出备份
+                    {exporting ? '导出中…' : '先导出备份'}
                   </button>
                   <button
                     type="button"
