@@ -1,6 +1,14 @@
 import { useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { DANCE_LABEL, FEE_GROUP_LABEL } from '../core/fees'
+import { useNavigate } from 'react-router-dom'
+import {
+  buildDanceClassReport,
+  loadDanceTargets,
+  saveDanceTargets,
+  type DanceSessionTargets,
+  type SingleDance,
+} from '../core/classes'
+import { DANCE_LABEL, DANCES, FEE_GROUP_LABEL } from '../core/fees'
 import type { Dance } from '../core/fees'
 import { centsToYuan, formatDate } from '../core/format'
 import {
@@ -15,13 +23,19 @@ import { useLedger } from '../state/ledger'
 
 type SemPick = Semester | 'custom'
 
-/** 名单 = 按人归并;按缴费 = 按流水里缴费的顺序,同一次缴费的人同框 */
-type View = 'roster' | 'payments'
+/** 名单 = 按人归并;按缴费 = 按流水里缴费的顺序;课次 = 7 个舞种已上课次与课费进度 */
+type View = 'roster' | 'payments' | 'classes'
 
 const VIEW_KEY = 'nova.people-view'
 
-const VIEWS: readonly View[] = ['roster', 'payments']
-const VIEW_LABEL: Record<View, string> = { roster: '名单', payments: '按缴费' }
+const VIEWS: readonly View[] = ['roster', 'payments', 'classes']
+const VIEW_LABEL: Record<View, string> = { roster: '名单', payments: '按缴费', classes: '课次' }
+
+function loadSavedView(): View {
+  const saved = localStorage.getItem(VIEW_KEY)
+  if (saved === 'payments' || saved === 'classes') return saved
+  return 'roster'
+}
 
 interface PersonRowProps {
   name: string
@@ -32,7 +46,7 @@ interface PersonRowProps {
   onToggle: () => void
 }
 
-/** 一个人一行:两种排列方式共用,勾选态一律按学号 */
+/** 一个人一行:名单/按缴费视图共用,勾选态一律按学号 */
 function PersonRow({ name, sid, dances, selecting, picked, onToggle }: PersonRowProps) {
   return (
     <button
@@ -69,11 +83,10 @@ function PersonRow({ name, sid, dances, selecting, picked, onToggle }: PersonRow
 
 export function PeoplePage() {
   const { txs } = useLedger()
+  const navigate = useNavigate()
   const [sem, setSem] = useState<SemPick>(currentSemester())
   const [range, setRange] = useState<[string, string]>(() => semesterRange(currentSemester()))
-  const [view, setView] = useState<View>(() =>
-    localStorage.getItem(VIEW_KEY) === 'payments' ? 'payments' : 'roster',
-  )
+  const [view, setView] = useState<View>(loadSavedView)
   const options = useMemo(() => (txs ? semesterOptions(txs) : []), [txs])
   const [start, end] = range
   const roster = useMemo(
@@ -84,9 +97,17 @@ export function PeoplePage() {
     () => (txs ? buildPaymentGroups(txs, start, end) : null),
     [txs, start, end],
   )
+  const classReport = useMemo(
+    () => (txs ? buildDanceClassReport(txs, start, end) : null),
+    [txs, start, end],
+  )
   const [selecting, setSelecting] = useState(false)
   const [picked, setPicked] = useState<ReadonlySet<string>>(() => new Set())
   const [copied, setCopied] = useState(false)
+  /** 各舞种目标课次(可选,持久化在 localStorage) */
+  const [targets, setTargets] = useState<DanceSessionTargets>(loadDanceTargets)
+  const [editingTargets, setEditingTargets] = useState(false)
+  const [bulkTarget, setBulkTarget] = useState('')
 
   function togglePick(sid: string) {
     setPicked((prev) => {
@@ -127,11 +148,53 @@ export function PeoplePage() {
     if (s !== 'custom') setRange(semesterRange(s))
   }
 
-  /** 切换排列方式:勾选按学号,跨视图保留 */
+  /** 切换视图:勾选按学号,跨视图保留 */
   function chooseView(v: View) {
     setView(v)
+    if (v === 'classes') setSelecting(false)
     localStorage.setItem(VIEW_KEY, v)
   }
+
+  function updateDanceTarget(dance: SingleDance, raw: string) {
+    const n = Number.parseInt(raw, 10)
+    setTargets((prev) => {
+      const next: DanceSessionTargets = { ...prev }
+      if (Number.isInteger(n) && n > 0 && n <= 99) next[dance] = n
+      else delete next[dance]
+      saveDanceTargets(next)
+      return next
+    })
+  }
+
+  function applyBulkTarget() {
+    const trimmed = bulkTarget.trim()
+    if (trimmed === '') {
+      setTargets({})
+      saveDanceTargets({})
+      return
+    }
+    const n = Number.parseInt(trimmed, 10)
+    if (!Number.isInteger(n) || n <= 0 || n > 99) return
+    const next: DanceSessionTargets = {}
+    for (const d of DANCES) next[d] = n
+    setTargets(next)
+    saveDanceTargets(next)
+  }
+
+  function drillDownDance(dance: SingleDance) {
+    const params = new URLSearchParams({
+      category: '课程费用',
+      dance,
+      from: start,
+      to: end,
+    })
+    navigate(`/ledger?${params.toString()}`)
+  }
+
+  const maxSessions = useMemo(
+    () => (classReport ? Math.max(1, ...classReport.stats.map((s) => s.sessions)) : 1),
+    [classReport],
+  )
 
   return (
     <div className="page-enter space-y-5">
@@ -181,7 +244,7 @@ export function PeoplePage() {
             onChange={(e) => {
               setSem('custom')
               setPicked(new Set())
-              setRange(([, end]) => [e.target.value, end])
+              setRange(([, endVal]) => [e.target.value, endVal])
             }}
             className="rounded-xl bg-white px-3 py-1.5 text-sm tabular-nums text-slate-700 ring-1 ring-slate-200"
           />
@@ -192,13 +255,13 @@ export function PeoplePage() {
             onChange={(e) => {
               setSem('custom')
               setPicked(new Set())
-              setRange(([start]) => [start, e.target.value])
+              setRange(([startVal]) => [startVal, e.target.value])
             }}
             className="rounded-xl bg-white px-3 py-1.5 text-sm tabular-nums text-slate-700 ring-1 ring-slate-200"
           />
         </div>
         <div className="flex items-center justify-between">
-          <span className="text-xs font-medium text-slate-400">排列方式</span>
+          <span className="text-xs font-medium text-slate-400">查看视图</span>
           <div className="flex items-center gap-0.5 rounded-full bg-white shadow-sm ring-1 ring-slate-200">
             {VIEWS.map((key) => (
               <button
@@ -216,8 +279,179 @@ export function PeoplePage() {
         </div>
       </div>
 
-      {roster === null || payments === null ? (
+      {roster === null || payments === null || classReport === null ? (
         <p className="text-center text-sm text-slate-400">加载中…</p>
+      ) : view === 'classes' ? (
+        <div className="space-y-4">
+          {/* 课次汇总 + 目标配置 */}
+          <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-4 pb-3 pt-4">
+              <div>
+                <h2 className="text-xs font-medium text-slate-400">
+                  {range[0]} ~ {range[1]}
+                </h2>
+                <p className="mt-0.5 text-sm font-semibold tabular-nums text-slate-900">
+                  共 {classReport.totalSessions} 节
+                  <span className="ml-2 text-xs font-normal text-slate-500">
+                    累计课费 ¥{centsToYuan(classReport.totalExpenseCents)}
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setEditingTargets((v) => !v)}
+                className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                  editingTargets
+                    ? 'bg-slate-900 text-white'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                }`}
+              >
+                {editingTargets ? '完成目标设置' : '设置目标课次'}
+              </button>
+            </div>
+
+            {editingTargets && (
+              <div className="space-y-3 border-b border-slate-100 bg-slate-50/70 px-4 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs text-slate-500">统一目标</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={99}
+                    value={bulkTarget}
+                    onChange={(e) => setBulkTarget(e.target.value)}
+                    placeholder="如 9"
+                    className="w-20 rounded-xl border border-slate-200 bg-white px-2.5 py-1 text-xs tabular-nums outline-none focus:border-indigo-500"
+                  />
+                  <button
+                    type="button"
+                    onClick={applyBulkTarget}
+                    className="rounded-xl bg-slate-900 px-3 py-1 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+                  >
+                    应用全部
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setBulkTarget('')
+                      setTargets({})
+                      saveDanceTargets({})
+                    }}
+                    className="ml-auto text-xs text-slate-400 hover:text-slate-600"
+                  >
+                    清空目标
+                  </button>
+                </div>
+                <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                  {DANCES.map((d) => (
+                    <label
+                      key={d}
+                      className="flex items-center justify-between gap-2 rounded-xl bg-white px-2.5 py-1.5 ring-1 ring-slate-200/70"
+                    >
+                      <span className="text-xs font-medium text-slate-700">{DANCE_LABEL[d]}</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={99}
+                        value={targets[d] ?? ''}
+                        onChange={(e) => updateDanceTarget(d, e.target.value)}
+                        placeholder="—"
+                        className="w-12 text-right text-xs tabular-nums text-slate-800 outline-none"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {/* 7 个舞种进度卡片:点击下钻到流水页对应舞种课程费用 */}
+            <div className="grid grid-cols-1 gap-2.5 p-3 sm:grid-cols-2">
+              {classReport.stats.map((stat) => {
+                const target = targets[stat.dance]
+                const ratio = target
+                  ? Math.min(100, Math.round((stat.sessions / target) * 100))
+                  : stat.sessions > 0
+                    ? Math.round((stat.sessions / maxSessions) * 100)
+                    : 0
+                const reached = Boolean(target && stat.sessions >= target)
+
+                return (
+                  <button
+                    key={stat.dance}
+                    type="button"
+                    onClick={() => drillDownDance(stat.dance)}
+                    className="group rounded-2xl bg-slate-50/70 p-3.5 text-left ring-1 ring-slate-200/70 transition-all hover:bg-white hover:shadow-sm hover:ring-indigo-300/80 active:scale-[0.99]"
+                  >
+                    <div className="flex items-baseline justify-between gap-2">
+                      <span className="text-sm font-semibold text-slate-900">
+                        {DANCE_LABEL[stat.dance]}
+                      </span>
+                      <span className="flex items-center gap-1">
+                        <span
+                          className={`text-sm font-semibold tabular-nums ${
+                            reached
+                              ? 'text-emerald-600'
+                              : stat.sessions > 0
+                                ? 'text-indigo-600'
+                                : 'text-slate-400'
+                          }`}
+                        >
+                          {target ? `${stat.sessions} / ${target} 节` : `${stat.sessions} 节`}
+                        </span>
+                        <span className="text-xs text-slate-300 transition-transform group-hover:translate-x-0.5 group-hover:text-indigo-400">
+                          ›
+                        </span>
+                      </span>
+                    </div>
+
+                    {/* 进度条 */}
+                    <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-slate-200/70">
+                      <div
+                        className={`h-full rounded-full transition-all ${
+                          reached ? 'bg-emerald-500' : 'bg-indigo-500'
+                        }`}
+                        style={{ width: `${ratio}%` }}
+                      />
+                    </div>
+
+                    {/* 报名人数 · 累计课费 · 最近一次 */}
+                    <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs text-slate-500">
+                      <span className="tabular-nums">
+                        报名 {stat.enrolledCount} 人
+                        {stat.allDanceEnrolledCount > 0 && (
+                          <span className="text-slate-400">
+                            （含全舞种 {stat.allDanceEnrolledCount}）
+                          </span>
+                        )}
+                      </span>
+                      <span className="font-medium tabular-nums text-slate-700">
+                        ¥{centsToYuan(stat.expenseCents)}
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] tabular-nums text-slate-400">
+                      {stat.lastDate ? `最近 ${formatDate(stat.lastDate)}` : '本区间暂无课次'}
+                    </p>
+                  </button>
+                )
+              })}
+            </div>
+          </section>
+
+          {classReport.missingDanceCount > 0 && (
+            <div className="flex items-center justify-between gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-xs text-amber-800 ring-1 ring-amber-200/80">
+              <span>
+                另有 {classReport.missingDanceCount} 笔「课程费用」缺少舞种标记,未计入上方统计
+              </span>
+              <button
+                type="button"
+                onClick={() => navigate('/more/doctor')}
+                className="shrink-0 font-medium text-amber-900 underline-offset-2 hover:underline"
+              >
+                去数据体检 ›
+              </button>
+            </div>
+          )}
+        </div>
       ) : roster.length === 0 ? (
         <div className="py-16 text-center">
           <p className="text-sm text-slate-400">该区间暂无课程缴费记录</p>
