@@ -3,10 +3,33 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#4f46e5" />
+    <meta name="theme-color" content="#f8fafc" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="NOVA账本" />
+    <script>
+      ;(() => {
+        try {
+          const root = document.documentElement
+          const theme = localStorage.getItem('nova.theme')
+          const dark =
+            theme === 'dark' ||
+            (theme !== 'light' && window.matchMedia?.('(prefers-color-scheme: dark)').matches)
+          root.classList.toggle('dark', Boolean(dark))
+          root.style.colorScheme = dark ? 'dark' : 'light'
+
+          const motion = localStorage.getItem('nova.motion')
+          const reduce =
+            motion === 'reduce' ||
+            (motion !== 'full' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches)
+          root.classList.toggle('reduce-motion', Boolean(reduce))
+          root.classList.toggle('motion-full', motion === 'full')
+
+          const meta = document.querySelector('meta[name="theme-color"]')
+          if (meta) meta.setAttribute('content', dark ? '#020617' : '#f8fafc')
+        } catch {}
+      })()
+    </script>
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
     <link rel="apple-touch-icon" href="/icon-180.png" />
     <link rel="manifest" href="/manifest.webmanifest" />

@@ -255,27 +255,27 @@ export function SimulatePage() {
         <button
           type="button"
           onClick={() => navigate('/more')}
-          className="text-sm text-slate-400 transition-colors hover:text-slate-600"
+          className="text-sm text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
         >
           ‹ 更多
         </button>
-        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-600 ring-1 ring-indigo-200/70">
+        <span className="rounded-full bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-600 ring-1 ring-indigo-200/70 dark:bg-indigo-950/50 dark:text-indigo-300 dark:ring-indigo-800/60">
           草稿仅存本机 · 不影响账本
         </span>
       </div>
 
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">结余推演</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">结余推演</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           以当前真实结余为基准,模拟添加后续课费与收支预算,实时测算期末结余。
         </p>
       </div>
 
       {/* 基准与预计结余 Hero 卡 */}
-      <section className="relative overflow-hidden rounded-3xl bg-slate-950 p-6 text-white">
+      <section className="relative overflow-hidden rounded-3xl bg-slate-900 p-6 text-white dark:ring-1 dark:ring-slate-800">
         <div
           aria-hidden
-          className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-indigo-600/40 blur-[80px]"
+          className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-indigo-500/20 blur-[80px]"
         />
         <div className="relative flex items-baseline justify-between gap-2">
           <p className="text-xs text-white/50">预计期末结余</p>
@@ -331,17 +331,19 @@ export function SimulatePage() {
       </section>
 
       {/* 快速添加模拟项 */}
-      <section className="space-y-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/60">
+      <section className="space-y-4 rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-medium text-slate-400">添加模拟项</h2>
-          <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-xs font-medium">
+          <h2 className="text-xs font-medium text-slate-400 dark:text-slate-500">添加模拟项</h2>
+          <div className="inline-flex rounded-full bg-slate-100 p-0.5 text-xs font-medium dark:bg-slate-800">
             {([['course', '批量课费'], ['custom', '自定义收支']] as const).map(([key, label]) => (
               <button
                 key={key}
                 type="button"
                 onClick={() => setAddTab(key)}
                 className={`rounded-full px-3 py-1 transition-all ${
-                  addTab === key ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500'
+                  addTab === key
+                    ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-700 dark:text-slate-100'
+                    : 'text-slate-500 dark:text-slate-400'
                 }`}
               >
                 {label}
@@ -360,8 +362,8 @@ export function SimulatePage() {
                   onClick={() => selectCourseDance(d)}
                   className={`rounded-xl px-3 py-2 text-xs transition-all ${
                     courseDance === d
-                      ? 'bg-rose-50 font-semibold text-rose-700 ring-2 ring-rose-500'
-                      : 'bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100'
+                      ? 'bg-rose-50 font-semibold text-rose-700 ring-2 ring-rose-500 dark:bg-rose-950/50 dark:text-rose-300 dark:ring-rose-400'
+                      : 'bg-slate-50 text-slate-700 ring-1 ring-slate-200 hover:bg-slate-100 dark:bg-slate-800/60 dark:text-slate-200 dark:ring-slate-700 dark:hover:bg-slate-800'
                   }`}
                 >
                   {DANCE_LABEL[d]} · ¥{feeYuan(COURSE_EXPENSE_CENTS[d])}
@@ -371,33 +373,33 @@ export function SimulatePage() {
 
             <div className="grid grid-cols-2 gap-2.5">
               <label className="space-y-1">
-                <span className="text-xs text-slate-400">单节课时费(元)</span>
+                <span className="text-xs text-slate-400 dark:text-slate-500">单节课时费(元)</span>
                 <input
                   value={courseAmount}
                   onChange={(e) => setCourseAmount(e.target.value)}
                   inputMode="decimal"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-indigo-500"
+                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:focus:border-indigo-400"
                 />
               </label>
               <div className="space-y-1">
-                <span className="text-xs text-slate-400">模拟节数</span>
-                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-2 py-1.5">
+                <span className="text-xs text-slate-400 dark:text-slate-500">模拟节数</span>
+                <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-2 py-1.5 dark:border-slate-700 dark:bg-slate-800/70">
                   <button
                     type="button"
                     disabled={courseQty <= 1}
                     onClick={() => setCourseQty((q) => Math.max(1, q - 1))}
-                    className="rounded-lg px-2.5 py-0.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                    className="rounded-lg px-2.5 py-0.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-700"
                   >
                     −
                   </button>
-                  <span className="text-sm font-semibold tabular-nums text-slate-800">
+                  <span className="text-sm font-semibold tabular-nums text-slate-800 dark:text-slate-100">
                     {courseQty} 节
                   </span>
                   <button
                     type="button"
                     disabled={courseQty >= 99}
                     onClick={() => setCourseQty((q) => Math.min(99, q + 1))}
-                    className="rounded-lg px-2.5 py-0.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30"
+                    className="rounded-lg px-2.5 py-0.5 text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-700"
                   >
                     +
                   </button>
@@ -406,7 +408,7 @@ export function SimulatePage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-1.5">
-              <span className="text-xs text-slate-400">快捷数量:</span>
+              <span className="text-xs text-slate-400 dark:text-slate-500">快捷数量:</span>
               {QUICK_QTYS.map((q) => (
                 <button
                   key={q}
@@ -414,8 +416,8 @@ export function SimulatePage() {
                   onClick={() => setCourseQty(q)}
                   className={`rounded-full px-2.5 py-0.5 text-xs tabular-nums transition-colors ${
                     courseQty === q
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                      ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
                   ×{q}
@@ -427,14 +429,14 @@ export function SimulatePage() {
               value={courseNote}
               onChange={(e) => setCourseNote(stripInvisible(e.target.value))}
               placeholder="备注(可选,如 剩余常规课)"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
             />
 
             <button
               type="button"
               disabled={!courseCanAdd}
               onClick={addCourseSimItem}
-              className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-30"
+              className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
             >
               加入推演 · {DANCE_LABEL[courseDance]} × {courseQty}
               {courseCanAdd && courseUnitCents !== null
@@ -444,7 +446,7 @@ export function SimulatePage() {
           </div>
         ) : (
           <div className="space-y-3">
-            <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1">
+            <div className="grid grid-cols-2 gap-1 rounded-xl bg-slate-100 p-1 dark:bg-slate-800">
               {(['expense', 'income'] as const).map((t) => (
                 <button
                   key={t}
@@ -456,9 +458,9 @@ export function SimulatePage() {
                   className={`rounded-lg py-1.5 text-xs font-medium transition-all ${
                     customType === t
                       ? t === 'expense'
-                        ? 'bg-rose-600 text-white shadow-sm'
-                        : 'bg-emerald-600 text-white shadow-sm'
-                      : 'text-slate-500'
+                        ? 'bg-rose-600 text-white shadow-xs dark:bg-rose-500'
+                        : 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500'
+                      : 'text-slate-500 dark:text-slate-400'
                   }`}
                 >
                   {TYPE_LABEL[t]}
@@ -477,8 +479,8 @@ export function SimulatePage() {
                   }}
                   className={`rounded-full px-3 py-1 text-xs font-medium transition-colors ${
                     !customCategoryInput.trim() && customCategory === c
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80'
+                      ? 'bg-slate-900 text-white dark:bg-slate-100 dark:text-slate-900'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700'
                   }`}
                 >
                   {c}
@@ -490,7 +492,7 @@ export function SimulatePage() {
               value={customCategoryInput}
               onChange={(e) => setCustomCategoryInput(stripInvisible(e.target.value))}
               placeholder="自定义分类(可选)"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
             />
 
             <div className="grid grid-cols-[1fr_7.5rem] gap-2.5">
@@ -499,23 +501,23 @@ export function SimulatePage() {
                 onChange={(e) => setCustomAmount(e.target.value)}
                 inputMode="decimal"
                 placeholder="单笔金额(元)"
-                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-indigo-500"
+                className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
               />
-              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-2">
+              <div className="flex items-center justify-between rounded-xl border border-slate-200 bg-white px-2 dark:border-slate-700 dark:bg-slate-800/70">
                 <button
                   type="button"
                   disabled={customQty <= 1}
                   onClick={() => setCustomQty((q) => Math.max(1, q - 1))}
-                  className="px-1.5 py-1 text-sm text-slate-500 disabled:opacity-30"
+                  className="px-1.5 py-1 text-sm text-slate-500 disabled:opacity-30 dark:text-slate-400"
                 >
                   −
                 </button>
-                <span className="text-xs font-semibold tabular-nums text-slate-700">×{customQty}</span>
+                <span className="text-xs font-semibold tabular-nums text-slate-700 dark:text-slate-200">×{customQty}</span>
                 <button
                   type="button"
                   disabled={customQty >= 99}
                   onClick={() => setCustomQty((q) => Math.min(99, q + 1))}
-                  className="px-1.5 py-1 text-sm text-slate-500 disabled:opacity-30"
+                  className="px-1.5 py-1 text-sm text-slate-500 disabled:opacity-30 dark:text-slate-400"
                 >
                   +
                 </button>
@@ -526,14 +528,14 @@ export function SimulatePage() {
               value={customNote}
               onChange={(e) => setCustomNote(stripInvisible(e.target.value))}
               placeholder="备注(可选,如 演出场地押金 / 专场赞助)"
-              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+              className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
             />
 
             <button
               type="button"
               disabled={!customCanAdd}
               onClick={addCustomSimItem}
-              className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-30"
+              className="w-full rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.99] disabled:opacity-30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
             >
               加入推演
               {customCanAdd && customUnitCents !== null
@@ -545,9 +547,9 @@ export function SimulatePage() {
       </section>
 
       {/* 模拟清单 */}
-      <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
-        <div className="flex items-center justify-between border-b border-slate-100 px-4 pb-2.5 pt-4">
-          <h2 className="text-xs font-medium text-slate-400">
+      <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+        <div className="flex items-center justify-between border-b border-slate-100 px-4 pb-2.5 pt-4 dark:border-slate-800">
+          <h2 className="text-xs font-medium text-slate-400 dark:text-slate-500">
             推演清单 · {items.length} 项
           </h2>
           {items.length > 0 &&
@@ -556,14 +558,14 @@ export function SimulatePage() {
                 <button
                   type="button"
                   onClick={() => setConfirmClear(false)}
-                  className="text-slate-400 hover:text-slate-600"
+                  className="text-slate-400 hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
                 >
                   取消
                 </button>
                 <button
                   type="button"
                   onClick={clearAll}
-                  className="font-medium text-rose-600 hover:text-rose-700"
+                  className="font-medium text-rose-600 hover:text-rose-700 dark:text-rose-400 dark:hover:text-rose-300"
                 >
                   确认清空
                 </button>
@@ -572,7 +574,7 @@ export function SimulatePage() {
               <button
                 type="button"
                 onClick={() => setConfirmClear(true)}
-                className="text-xs font-medium text-slate-400 transition-colors hover:text-rose-600"
+                className="text-xs font-medium text-slate-400 transition-colors hover:text-rose-600 dark:text-slate-500 dark:hover:text-rose-400"
               >
                 清空草稿
               </button>
@@ -581,13 +583,13 @@ export function SimulatePage() {
 
         {items.length === 0 ? (
           <div className="px-4 py-10 text-center">
-            <p className="text-sm text-slate-400">还没有模拟条目</p>
-            <p className="mt-1 text-xs text-slate-300">
+            <p className="text-sm text-slate-400 dark:text-slate-500">还没有模拟条目</p>
+            <p className="mt-1 text-xs text-slate-400/80 dark:text-slate-600">
               从上方添加剩余课费或活动预算,随时测算期末余额
             </p>
           </div>
         ) : (
-          <ul className="divide-y divide-slate-100">
+          <ul className="divide-y divide-slate-100 dark:divide-slate-800">
             {items.map((item) => {
               const total = simItemTotalCents(item)
               return (
@@ -595,21 +597,23 @@ export function SimulatePage() {
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="text-sm font-medium text-slate-800">{item.category}</span>
+                        <span className="text-sm font-medium text-slate-800 dark:text-slate-100">{item.category}</span>
                         {item.dance && (
-                          <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700">
+                          <span className="rounded-full bg-rose-50 px-2 py-0.5 text-[11px] font-medium text-rose-700 dark:bg-rose-950/50 dark:text-rose-300">
                             {DANCE_LABEL[item.dance]}
                           </span>
                         )}
                       </div>
-                      <p className="mt-0.5 text-xs tabular-nums text-slate-400">
+                      <p className="mt-0.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">
                         ¥{centsToYuan(item.unitAmountCents)} × {item.quantity}
                         {item.note ? ` · ${item.note}` : ''}
                       </p>
                     </div>
                     <span
                       className={`shrink-0 text-sm font-semibold tabular-nums ${
-                        item.type === 'income' ? 'text-emerald-600' : 'text-slate-800'
+                        item.type === 'income'
+                          ? 'text-emerald-600 dark:text-emerald-400'
+                          : 'text-slate-800 dark:text-slate-100'
                       }`}
                     >
                       {item.type === 'income' ? '+' : '-'}¥{centsToYuan(total)}
@@ -618,23 +622,23 @@ export function SimulatePage() {
 
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
-                      <div className="inline-flex items-center rounded-full bg-slate-100 text-xs">
+                      <div className="inline-flex items-center rounded-full bg-slate-100 text-xs dark:bg-slate-800">
                         <button
                           type="button"
                           disabled={item.quantity <= 1}
                           onClick={() => adjustQty(item.id, -1)}
-                          className="rounded-full px-2 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-30"
+                          className="rounded-full px-2 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-700"
                         >
                           −
                         </button>
-                        <span className="min-w-7 text-center font-medium tabular-nums text-slate-700">
+                        <span className="min-w-7 text-center font-medium tabular-nums text-slate-700 dark:text-slate-200">
                           {item.quantity}
                         </span>
                         <button
                           type="button"
                           disabled={item.quantity >= 99}
                           onClick={() => adjustQty(item.id, 1)}
-                          className="rounded-full px-2 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-30"
+                          className="rounded-full px-2 py-0.5 text-slate-600 hover:bg-slate-200 disabled:opacity-30 dark:text-slate-300 dark:hover:bg-slate-700"
                         >
                           +
                         </button>
@@ -642,7 +646,7 @@ export function SimulatePage() {
                       <button
                         type="button"
                         onClick={() => removeItem(item.id)}
-                        className="text-xs text-slate-400 transition-colors hover:text-rose-500"
+                        className="text-xs text-slate-400 transition-colors hover:text-rose-500 dark:text-slate-500 dark:hover:text-rose-400"
                       >
                         移除
                       </button>
@@ -654,14 +658,14 @@ export function SimulatePage() {
                           <button
                             type="button"
                             onClick={() => openPromote(item, 'one')}
-                            className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100"
+                            className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
                           >
                             转正 1 笔
                           </button>
                           <button
                             type="button"
                             onClick={() => openPromote(item, 'all')}
-                            className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50"
+                            className="rounded-full bg-white px-2.5 py-1 text-xs font-medium text-slate-600 ring-1 ring-slate-200 transition-colors hover:bg-slate-50 dark:bg-slate-800 dark:text-slate-300 dark:ring-slate-700 dark:hover:bg-slate-700"
                           >
                             全部转正
                           </button>
@@ -670,7 +674,7 @@ export function SimulatePage() {
                         <button
                           type="button"
                           onClick={() => openPromote(item, 'all')}
-                          className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100"
+                          className="rounded-full bg-indigo-50 px-3 py-1 text-xs font-medium text-indigo-700 transition-colors hover:bg-indigo-100 dark:bg-indigo-950/50 dark:text-indigo-300 dark:hover:bg-indigo-900/60"
                         >
                           转正入账
                         </button>
@@ -688,28 +692,28 @@ export function SimulatePage() {
       {promoting &&
         createPortal(
           <div
-            className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 backdrop-blur-sm md:items-center"
+            className="animate-fade fixed inset-0 z-40 flex items-end justify-center bg-slate-950/50 backdrop-blur-sm dark:bg-black/70 md:items-center"
             onClick={closePromote}
           >
             <div
-              className="animate-sheet w-full max-w-md rounded-t-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl md:rounded-3xl"
+              className="animate-sheet w-full max-w-md rounded-t-3xl bg-white p-6 pb-[calc(1.5rem+env(safe-area-inset-bottom))] shadow-2xl dark:bg-slate-900 dark:ring-1 dark:ring-slate-800 md:rounded-3xl"
               onClick={(e) => e.stopPropagation()}
             >
-              <h3 className="text-base font-semibold text-slate-900">确认转为真实记录</h3>
-              <p className="mt-1 text-xs text-slate-500">
+              <h3 className="text-base font-semibold text-slate-900 dark:text-slate-100">确认转为真实记录</h3>
+              <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 核对信息无误后将写入真实账本;若误操作可在提交后通过提示条一键撤销。
               </p>
 
-              <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-100">
+              <div className="mt-4 space-y-2 rounded-2xl bg-slate-50 p-4 ring-1 ring-slate-100 dark:bg-slate-800/60 dark:ring-slate-800">
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs text-slate-400">收支类型</span>
-                  <span className="text-sm font-medium text-slate-800">
+                  <span className="text-xs text-slate-400 dark:text-slate-500">收支类型</span>
+                  <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
                     {TYPE_LABEL[promoting.item.type]}
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs text-slate-400">分类 / 舞种</span>
-                  <span className="text-sm font-medium text-slate-800">
+                  <span className="text-xs text-slate-400 dark:text-slate-500">分类 / 舞种</span>
+                  <span className="text-sm font-medium text-slate-800 dark:text-slate-200">
                     {promoting.item.category}
                     {promoting.item.dance ? ` · ${DANCE_LABEL[promoting.item.dance]}` : ''}
                     {promoting.mode === 'all' && promoting.item.quantity > 1
@@ -718,10 +722,12 @@ export function SimulatePage() {
                   </span>
                 </div>
                 <div className="flex items-baseline justify-between">
-                  <span className="text-xs text-slate-400">入账金额</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">入账金额</span>
                   <span
                     className={`text-lg font-bold tabular-nums ${
-                      promoting.item.type === 'income' ? 'text-emerald-600' : 'text-rose-600'
+                      promoting.item.type === 'income'
+                        ? 'text-emerald-600 dark:text-emerald-400'
+                        : 'text-rose-600 dark:text-rose-400'
                     }`}
                   >
                     {promoting.item.type === 'income' ? '+' : '-'}¥
@@ -735,18 +741,18 @@ export function SimulatePage() {
 
               <div className="mt-4 space-y-2.5">
                 <label className="block space-y-1">
-                  <span className="text-xs text-slate-400">业务日期</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">业务日期</span>
                   <input
                     type="date"
                     value={promoting.date}
                     onChange={(e) =>
                       setPromoting((p) => (p ? { ...p, date: e.target.value } : null))
                     }
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm tabular-nums text-slate-900 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:focus:border-indigo-400"
                   />
                 </label>
                 <label className="block space-y-1">
-                  <span className="text-xs text-slate-400">备注</span>
+                  <span className="text-xs text-slate-400 dark:text-slate-500">备注</span>
                   <input
                     value={promoting.note}
                     onChange={(e) =>
@@ -755,19 +761,19 @@ export function SimulatePage() {
                       )
                     }
                     placeholder="备注(可选)"
-                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-indigo-500"
+                    className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
                   />
                 </label>
               </div>
 
-              {promoteError && <p className="mt-3 text-xs text-red-600">{promoteError}</p>}
+              {promoteError && <p className="mt-3 text-xs text-red-600 dark:text-red-400">{promoteError}</p>}
 
               <div className="mt-5 flex gap-2">
                 <button
                   type="button"
                   disabled={promoteBusy}
                   onClick={closePromote}
-                  className="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200/70 disabled:opacity-40"
+                  className="flex-1 rounded-xl bg-slate-100 py-2.5 text-sm font-medium text-slate-600 transition-colors hover:bg-slate-200/70 disabled:opacity-40 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
                 >
                   取消
                 </button>
@@ -776,7 +782,7 @@ export function SimulatePage() {
                   disabled={promoteBusy}
                   aria-busy={promoteBusy}
                   onClick={confirmPromote}
-                  className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-sm transition-all hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-70"
+                  className="flex-1 rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-xs transition-all hover:bg-indigo-500 disabled:cursor-wait disabled:opacity-70 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                 >
                   {promoteBusy ? '写入中…' : '确认写入账本'}
                 </button>

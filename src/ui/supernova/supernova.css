@@ -40,8 +40,20 @@
   --nova-glow: rgba(140, 180, 255, 0.35);
 }
 
+html.reduce-motion .supernova__logo {
+  transition: none;
+}
+
+html.reduce-motion .supernova:hover .supernova__logo {
+  transform: none;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .supernova__logo {
+  html:not(.motion-full) .supernova__logo {
     transition: none;
+  }
+
+  html:not(.motion-full) .supernova:hover .supernova__logo {
+    transform: none;
   }
 }

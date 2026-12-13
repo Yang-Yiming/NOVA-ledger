@@ -77,11 +77,11 @@ export function ScheduleSection() {
   }
 
   return (
-    <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
-      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 pb-2.5 pt-4">
+    <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+      <div className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 pb-2.5 pt-4 dark:border-slate-800">
         <div>
-          <h2 className="text-xs font-medium text-slate-400">舞种上课时间</h2>
-          <p className="mt-0.5 text-xs text-slate-400">
+          <h2 className="text-xs font-medium text-slate-400 dark:text-slate-500">舞种上课时间</h2>
+          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">
             开课后至次日 05:00 打开记账页自动推荐课费支出,支持跨零点回填日期
           </p>
         </div>
@@ -89,10 +89,10 @@ export function ScheduleSection() {
 
       {slots.length === 0 ? (
         <div className="px-4 py-5 text-center">
-          <p className="text-xs text-slate-400">尚未配置上课时间</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">尚未配置上课时间</p>
         </div>
       ) : (
-        <ul className="divide-y divide-slate-100">
+        <ul className="divide-y divide-slate-100 dark:divide-slate-800">
           {slots.map((slot) => (
             <li
               key={slot.id}
@@ -104,7 +104,7 @@ export function ScheduleSection() {
                 aria-label="舞种"
                 value={slot.dance}
                 onChange={(e) => updateSlot(slot.id, { dance: e.target.value as ScheduleDance })}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:focus:border-indigo-400"
               >
                 {DANCES.map((d) => (
                   <option key={d} value={d}>
@@ -119,7 +119,7 @@ export function ScheduleSection() {
                 onChange={(e) =>
                   updateSlot(slot.id, { weekday: Number(e.target.value) as Weekday })
                 }
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:focus:border-indigo-400"
               >
                 {WEEKDAY_ORDER.map((wd) => (
                   <option key={wd} value={wd}>
@@ -133,7 +133,7 @@ export function ScheduleSection() {
                 type="time"
                 value={slot.startTime}
                 onChange={(e) => updateSlot(slot.id, { startTime: e.target.value })}
-                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs tabular-nums text-slate-700 outline-none focus:border-indigo-500"
+                className="rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs tabular-nums text-slate-700 outline-none focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:focus:border-indigo-400"
               />
 
               <div className="ml-auto flex items-center gap-2">
@@ -144,8 +144,8 @@ export function ScheduleSection() {
                   onClick={() => updateSlot(slot.id, { enabled: !slot.enabled })}
                   className={`rounded-full px-2.5 py-1 text-[11px] font-medium transition-colors ${
                     slot.enabled
-                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
-                      : 'bg-slate-100 text-slate-400'
+                      ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:ring-emerald-800/60'
+                      : 'bg-slate-100 text-slate-400 dark:bg-slate-800 dark:text-slate-500'
                   }`}
                 >
                   {slot.enabled ? '启用' : '停用'}
@@ -154,7 +154,7 @@ export function ScheduleSection() {
                   type="button"
                   aria-label="删除该条上课时间"
                   onClick={() => removeSlot(slot.id)}
-                  className="rounded-lg px-1.5 py-1 text-xs text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600"
+                  className="rounded-lg px-1.5 py-1 text-xs text-slate-400 transition-colors hover:bg-rose-50 hover:text-rose-600 dark:text-slate-500 dark:hover:bg-rose-950/40 dark:hover:text-rose-400"
                 >
                   删除
                 </button>
@@ -164,11 +164,11 @@ export function ScheduleSection() {
         </ul>
       )}
 
-      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3">
+      <div className="flex flex-wrap items-center gap-2 border-t border-slate-100 px-4 py-3 dark:border-slate-800">
         <button
           type="button"
           onClick={addSlot}
-          className="rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800"
+          className="rounded-full bg-slate-900 px-3 py-1.5 text-xs font-medium text-white transition-colors hover:bg-slate-800 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
         >
           + 添加上课时间
         </button>
@@ -176,7 +176,7 @@ export function ScheduleSection() {
           <button
             type="button"
             onClick={onCopyConfig}
-            className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/80"
+            className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
           >
             {copied ? '已复制配置 ✓' : '复制配置'}
           </button>
@@ -187,33 +187,33 @@ export function ScheduleSection() {
             setImporting((v) => !v)
             setImportError(null)
           }}
-          className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/80"
+          className="rounded-full bg-slate-100 px-3 py-1.5 text-xs font-medium text-slate-600 transition-colors hover:bg-slate-200/80 dark:bg-slate-800 dark:text-slate-300 dark:hover:bg-slate-700"
         >
           {importing ? '取消导入' : '导入配置'}
         </button>
       </div>
 
       {importSuccess && (
-        <p className="border-t border-slate-100 bg-emerald-50 px-4 py-2 text-xs text-emerald-700">
+        <p className="border-t border-slate-100 bg-emerald-50 px-4 py-2 text-xs text-emerald-700 dark:border-slate-800 dark:bg-emerald-950/50 dark:text-emerald-300">
           {importSuccess}
         </p>
       )}
 
       {importing && (
-        <div className="space-y-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3">
+        <div className="space-y-2 border-t border-slate-100 bg-slate-50/70 px-4 py-3 dark:border-slate-800 dark:bg-slate-800/40">
           <textarea
             value={importText}
             onChange={(e) => setImportText(e.target.value)}
             rows={3}
             placeholder='粘贴其他干事复制的课表配置 JSON(如 {"v":1,"slots":[...]})'
-            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs outline-none focus:border-indigo-500"
+            className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2 font-mono text-xs text-slate-900 outline-none placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
           />
-          {importError && <p className="text-xs text-red-600">{importError}</p>}
+          {importError && <p className="text-xs text-red-600 dark:text-red-400">{importError}</p>}
           <button
             type="button"
             disabled={!importText.trim()}
             onClick={onApplyImport}
-            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 disabled:opacity-40"
+            className="rounded-xl bg-indigo-600 px-4 py-2 text-xs font-semibold text-white transition-colors hover:bg-indigo-500 disabled:opacity-40 dark:bg-indigo-500 dark:hover:bg-indigo-400"
           >
             解析并覆盖课表
           </button>

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans:
     -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', 'PingFang SC',
@@ -9,10 +11,26 @@
 html {
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  background-color: #f8fafc;
+  color: #0f172a;
+}
+
+html.dark {
+  background-color: #020617;
+  color: #f1f5f9;
+}
+
+body {
+  background-color: inherit;
+  color: inherit;
 }
 
 ::selection {
-  background: rgb(99 102 241 / 0.18);
+  background: rgb(99 102 241 / 0.22);
+}
+
+html.dark ::selection {
+  background: rgb(129 140 248 / 0.3);
 }
 
 /* 页面内容进场 */
@@ -78,12 +96,39 @@ html {
   animation: breathe 2.4s ease-in-out infinite;
 }
 
+html.reduce-motion .page-enter,
+html.reduce-motion .animate-fade,
+html.reduce-motion .animate-sheet,
+html.reduce-motion .animate-breathe,
+html.reduce-motion .animate-pulse {
+  animation: none !important;
+}
+
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
 @media (prefers-reduced-motion: reduce) {
-  .page-enter,
-  .animate-fade,
-  .animate-sheet,
-  .animate-breathe {
-    animation: none;
+  html:not(.motion-full) .page-enter,
+  html:not(.motion-full) .animate-fade,
+  html:not(.motion-full) .animate-sheet,
+  html:not(.motion-full) .animate-breathe,
+  html:not(.motion-full) .animate-pulse {
+    animation: none !important;
+  }
+
+  html:not(.motion-full) *,
+  html:not(.motion-full) *::before,
+  html:not(.motion-full) *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 

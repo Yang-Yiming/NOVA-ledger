@@ -22,12 +22,12 @@ const KIND_LABEL: Record<IssueKind, string> = {
 function KindBadge({ kind }: { kind: IssueKind }) {
   const tone =
     kind === 'invisible-char'
-      ? 'bg-amber-100 text-amber-700'
+      ? 'bg-amber-100 text-amber-700 dark:bg-amber-950/60 dark:text-amber-300 dark:ring-1 dark:ring-amber-800/60'
       : kind === 'sid-format'
-        ? 'bg-sky-100 text-sky-700'
+        ? 'bg-sky-100 text-sky-700 dark:bg-sky-950/60 dark:text-sky-300 dark:ring-1 dark:ring-sky-800/60'
         : kind === 'missing-dance'
-          ? 'bg-rose-100 text-rose-700'
-          : 'bg-violet-100 text-violet-700'
+          ? 'bg-rose-100 text-rose-700 dark:bg-rose-950/60 dark:text-rose-300 dark:ring-1 dark:ring-rose-800/60'
+          : 'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300 dark:ring-1 dark:ring-violet-800/60'
   return (
     <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] ${tone}`}>{KIND_LABEL[kind]}</span>
   )
@@ -45,7 +45,10 @@ function VisibleText({ value }: { value: string }) {
         buf = ''
       }
       parts.push(
-        <span key={key++} className="rounded bg-amber-100 px-1 font-mono text-[10px] text-amber-700">
+        <span
+          key={key++}
+          className="rounded bg-amber-100 px-1 font-mono text-[10px] text-amber-700 dark:bg-amber-950/70 dark:text-amber-300"
+        >
           {invisibleName(ch)}
         </span>,
       )
@@ -54,18 +57,18 @@ function VisibleText({ value }: { value: string }) {
   if (buf) parts.push(buf)
   return (
     <span className="break-all font-mono text-xs">
-      {parts.length ? parts : <span className="text-slate-300">(空)</span>}
+      {parts.length ? parts : <span className="text-slate-300 dark:text-slate-600">(空)</span>}
     </span>
   )
 }
 
 function FixRow({ fix }: { fix: DoctorFix }) {
   return (
-    <li className="rounded-lg bg-slate-50 px-2.5 py-2 ring-1 ring-slate-100">
-      <p className="mb-1 text-[11px] text-slate-400">{fix.path}</p>
-      <div className="flex flex-wrap items-center gap-1.5 text-slate-700">
+    <li className="rounded-lg bg-slate-50 px-2.5 py-2 ring-1 ring-slate-100 dark:bg-slate-800/60 dark:ring-slate-800">
+      <p className="mb-1 text-[11px] text-slate-400 dark:text-slate-500">{fix.path}</p>
+      <div className="flex flex-wrap items-center gap-1.5 text-slate-700 dark:text-slate-200">
         <VisibleText value={fix.before} />
-        <span className="text-slate-300">→</span>
+        <span className="text-slate-300 dark:text-slate-600">→</span>
         <VisibleText value={fix.after} />
       </div>
     </li>
@@ -91,12 +94,12 @@ function IssueCard({
             type="checkbox"
             checked={picked}
             onChange={onToggle}
-            className="mt-1 h-4 w-4 shrink-0 accent-slate-900"
+            className="mt-1 h-4 w-4 shrink-0 accent-slate-900 dark:accent-indigo-400"
           />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="truncate text-sm text-slate-800">{issue.title}</span>
+            <span className="truncate text-sm text-slate-800 dark:text-slate-100">{issue.title}</span>
             <KindBadge kind={issue.kind} />
             {issue.severity === 'warn' && issue.txId && onEdit && (
               <button
@@ -105,13 +108,13 @@ function IssueCard({
                   e.preventDefault()
                   onEdit(issue.txId!)
                 }}
-                className="ml-auto shrink-0 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500"
+                className="ml-auto shrink-0 text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
               >
                 去编辑 ›
               </button>
             )}
           </div>
-          <p className="mt-0.5 text-xs text-slate-400">{issue.detail}</p>
+          <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{issue.detail}</p>
           {issue.fixes.length > 0 && (
             <ul className="mt-2 space-y-1.5">
               {issue.fixes.map((f, i) => (
@@ -216,29 +219,29 @@ export function DoctorPage() {
       <button
         type="button"
         onClick={() => navigate('/more')}
-        className="text-sm text-slate-400 transition-colors hover:text-slate-600"
+        className="text-sm text-slate-400 transition-colors hover:text-slate-600 dark:text-slate-500 dark:hover:text-slate-300"
       >
         ‹ 更多
       </button>
 
       <div>
-        <h1 className="text-xl font-semibold tracking-tight text-slate-900">数据体检</h1>
-        <p className="mt-1 text-sm text-slate-500">
+        <h1 className="text-xl font-semibold tracking-tight text-slate-900 dark:text-slate-100">数据体检</h1>
+        <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
           全库扫描不可见字符、学号格式、姓名不一致与课程费用缺失舞种;逐条审阅后再修正,不做静默改动。
         </p>
       </div>
 
       {/* 初始态 */}
       {!report && (
-        <section className="rounded-3xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-200/60">
-          <p className="text-sm text-slate-500">
+        <section className="rounded-3xl bg-white p-5 text-center shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+          <p className="text-sm text-slate-500 dark:text-slate-400">
             {txs ? `当前 ${txs.length} 条流水待检查` : '正在加载流水…'}
           </p>
           <button
             type="button"
             disabled={busy || !txs}
             onClick={() => rescan()}
-            className="mt-4 w-full rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition-all active:scale-[0.98] disabled:opacity-30"
+            className="mt-4 w-full rounded-2xl bg-slate-900 py-3 text-sm font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
           >
             开始体检
           </button>
@@ -248,47 +251,49 @@ export function DoctorPage() {
       {report && (
         <>
           {/* 汇总 */}
-          <section className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/60">
+          <section className="rounded-3xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
             <div className="flex items-center justify-between">
-              <p className="text-sm text-slate-600">
+              <p className="text-sm text-slate-600 dark:text-slate-300">
                 扫描 {report.txCount} 条流水 · 发现 {report.issues.length} 处
               </p>
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => rescan()}
-                className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500 disabled:opacity-40"
+                className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500 disabled:opacity-40 dark:text-indigo-400 dark:hover:text-indigo-300"
               >
                 重新扫描
               </button>
             </div>
             {report.issues.length === 0 ? (
-              <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700">
+              <p className="mt-3 rounded-xl bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/50 dark:text-emerald-300">
                 未发现问题 ✓
               </p>
             ) : (
-              <p className="mt-2 text-xs text-slate-400">
+              <p className="mt-2 text-xs text-slate-400 dark:text-slate-500">
                 {fixable.length} 处可自动修正
                 {warnOnly.length > 0 && ` · ${warnOnly.length} 处仅提示`}
               </p>
             )}
-            {message && <p className="mt-2 text-xs text-slate-500">{message}</p>}
+            {message && <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">{message}</p>}
           </section>
 
           {/* 可自动修正 */}
           {fixable.length > 0 && (
-            <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
-              <div className="flex items-center justify-between border-b border-slate-100 px-4 pb-2 pt-4">
-                <h2 className="text-xs font-medium text-slate-400">可自动修正 · {fixable.length}</h2>
+            <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+              <div className="flex items-center justify-between border-b border-slate-100 px-4 pb-2 pt-4 dark:border-slate-800">
+                <h2 className="text-xs font-medium text-slate-400 dark:text-slate-500">
+                  可自动修正 · {fixable.length}
+                </h2>
                 <button
                   type="button"
                   onClick={toggleAll}
-                  className="text-xs font-medium text-slate-500 transition-colors hover:text-slate-900"
+                  className="text-xs font-medium text-slate-500 transition-colors hover:text-slate-900 dark:text-slate-400 dark:hover:text-slate-100"
                 >
                   {pickedCount === fixable.length ? '全不选' : '全选'}
                 </button>
               </div>
-              <ul className="divide-y divide-slate-50">
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {fixable.map(issue => (
                   <IssueCard
                     key={issue.id}
@@ -303,11 +308,11 @@ export function DoctorPage() {
 
           {/* 仅提示 */}
           {warnOnly.length > 0 && (
-            <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/60">
-              <h2 className="border-b border-slate-100 px-4 pb-2 pt-4 text-xs font-medium text-slate-400">
+            <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
+              <h2 className="border-b border-slate-100 px-4 pb-2 pt-4 text-xs font-medium text-slate-400 dark:border-slate-800 dark:text-slate-500">
                 仅提示 · {warnOnly.length}
               </h2>
-              <ul className="divide-y divide-slate-50">
+              <ul className="divide-y divide-slate-100 dark:divide-slate-800">
                 {warnOnly.map(issue => (
                   <IssueCard
                     key={issue.id}
@@ -324,17 +329,17 @@ export function DoctorPage() {
           {/* 应用 */}
           {fixable.length > 0 &&
             (confirming ? (
-              <section className="rounded-3xl bg-amber-50 p-4 ring-1 ring-amber-200">
-                <p className="text-sm text-amber-800">
+              <section className="rounded-3xl bg-amber-50 p-4 ring-1 ring-amber-200 dark:bg-amber-950/40 dark:ring-amber-800/60">
+                <p className="text-sm text-amber-800 dark:text-amber-200">
                   将修正 {patches.length} 条流水 / {pickedCount} 处问题,不可自动撤销。
                 </p>
-                <p className="mt-1 text-xs text-amber-700">建议先导出一份 xlsx 备份。</p>
+                <p className="mt-1 text-xs text-amber-700 dark:text-amber-300/80">建议先导出一份 xlsx 备份。</p>
                 <div className="mt-3 flex flex-wrap gap-2">
                   <button
                     type="button"
                     disabled={exporting}
                     onClick={onExportBackup}
-                    className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 disabled:opacity-40"
+                    className="rounded-xl bg-white px-3 py-2 text-xs font-medium text-amber-800 ring-1 ring-amber-200 transition-colors hover:bg-amber-100 disabled:opacity-40 dark:bg-slate-900 dark:text-amber-300 dark:ring-amber-800/60 dark:hover:bg-slate-800"
                   >
                     {exporting ? '导出中…' : '先导出备份'}
                   </button>
@@ -342,7 +347,7 @@ export function DoctorPage() {
                     type="button"
                     disabled={busy || pickedCount === 0}
                     onClick={apply}
-                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition-all active:scale-[0.98] disabled:opacity-30"
+                    className="rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
                   >
                     {busy ? '修正中…' : '确认修正'}
                   </button>
@@ -350,7 +355,7 @@ export function DoctorPage() {
                     type="button"
                     disabled={busy}
                     onClick={() => setConfirming(false)}
-                    className="rounded-xl px-3 py-2 text-xs text-slate-500 transition-colors hover:bg-white"
+                    className="rounded-xl px-3 py-2 text-xs text-slate-500 transition-colors hover:bg-white dark:text-slate-400 dark:hover:bg-slate-800"
                   >
                     取消
                   </button>
@@ -361,7 +366,7 @@ export function DoctorPage() {
                 type="button"
                 disabled={pickedCount === 0}
                 onClick={() => setConfirming(true)}
-                className="w-full rounded-2xl bg-slate-900 py-4 text-base font-semibold text-white shadow-lg transition-all active:scale-[0.98] disabled:opacity-30"
+                className="w-full rounded-2xl bg-slate-900 py-4 text-base font-semibold text-white shadow-xs transition-all hover:bg-slate-800 active:scale-[0.98] disabled:opacity-30 dark:bg-slate-100 dark:text-slate-900 dark:hover:bg-white"
               >
                 修正选中的 {pickedCount} 处
               </button>
