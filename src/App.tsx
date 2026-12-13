@@ -7,6 +7,7 @@ import { PeoplePage } from './ui/PeoplePage'
 import { LedgerPage } from './ui/LedgerPage'
 import { MorePage } from './ui/MorePage'
 import { DoctorPage } from './ui/DoctorPage'
+import { SimulatePage } from './ui/SimulatePage'
 
 function Gate() {
   const { status, error } = useLedger()
@@ -49,6 +50,7 @@ export default function App() {
             <Route path="people" element={<PeoplePage />} />
             <Route path="more" element={<MorePage />} />
             <Route path="more/doctor" element={<DoctorPage />} />
+            <Route path="more/simulate" element={<SimulatePage />} />
             <Route path="*" element={<Navigate to="/" replace />} />
           </Route>
         </Routes>

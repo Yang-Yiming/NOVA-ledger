@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
 import { CATEGORIES, TYPE_LABEL } from '../core/categories'
 import { txToDraft, type MemberDraft } from '../core/draft'
@@ -17,7 +17,14 @@ import {
   type CourseFeeGroup,
   type CourseFeeMember,
 } from '../core/fees'
-import { centsToYuan, yuanToCents, todayISO } from '../core/format'
+import { centsToYuan, formatDate, yuanToCents, todayISO } from '../core/format'
+import {
+  dismissSuggestion,
+  loadDismissedSuggestions,
+  loadScheduleSlots,
+  matchCourseSuggestions,
+  type CourseSuggestion,
+} from '../core/schedule'
 import { stripInvisible } from '../core/text'
 import { summarize } from '../core/stats'
 import type { Tx, TxType } from '../core/types'
@@ -90,6 +97,42 @@ function EntryForm({ initial }: { initial?: Tx }) {
   /** 课程费用模式下已选舞种,选中即预填金额 */
   const [expenseDance, setExpenseDance] = useState<(typeof DANCES)[number] | null>(
     () => draft?.expenseDance ?? null,
+  )
+  /** 基于上课时间配置的智能课费推荐(仅新建态生效) */
+  const [scheduleSlots] = useState(loadScheduleSlots)
+  const [dismissedKeys, setDismissedKeys] = useState<ReadonlySet<string>>(() =>
+    loadDismissedSuggestions(),
+  )
+  const [activeSuggestionIdx, setActiveSuggestionIdx] = useState(0)
+  const [mountTime] = useState(() => new Date())
+
+  const suggestions = useMemo(() => {
+    if (initial || !txs) return []
+    return matchCourseSuggestions(scheduleSlots, txs, mountTime, dismissedKeys)
+  }, [initial, txs, scheduleSlots, mountTime, dismissedKeys])
+
+  /** 仅在新建模式且用户尚未输入金额与备注时展示,避免干扰手动录入 */
+  const showSuggestion = !initial && amount.trim() === '' && note.trim() === '' && suggestions.length > 0
+  const activeSuggestion: CourseSuggestion | null = showSuggestion
+    ? suggestions[Math.min(activeSuggestionIdx, suggestions.length - 1)]
+    : null
+
+  function applySuggestion(s: CourseSuggestion) {
+    setType('expense')
+    setExpenseMode('course')
+    setExpenseDance(s.dance)
+    setAmount(feeYuan(s.amountCents))
+    setDate(s.classDate)
+    setSaved(false)
+  }
+
+  function skipSuggestion(s: CourseSuggestion) {
+    setDismissedKeys(dismissSuggestion(s.key))
+    setActiveSuggestionIdx(0)
+  }
+  /** 合记多节课次,默认 1 节;仅 >1 时写入 metadata.sessions */
+  const [expenseSessions, setExpenseSessions] = useState<number>(
+    () => draft?.expenseSessions ?? 1,
   )
   const cents = yuanToCents(amount)
   /** 总余额:txs 未就绪时为 null,避免误显示 ¥0.00;记账成功后随 txs 刷新 */
@@ -165,7 +208,19 @@ function EntryForm({ initial }: { initial?: Tx }) {
 
   function chooseExpenseDance(d: (typeof DANCES)[number]) {
     setExpenseDance(d)
-    setAmount(feeYuan(COURSE_EXPENSE_CENTS[d]))
+    setAmount(feeYuan(COURSE_EXPENSE_CENTS[d] * expenseSessions))
+    setSaved(false)
+  }
+
+  function changeExpenseSessions(next: number) {
+    const clamped = Math.max(1, Math.min(20, next))
+    if (expenseDance) {
+      const prevExpected = feeYuan(COURSE_EXPENSE_CENTS[expenseDance] * expenseSessions)
+      if (amount === '' || amount === prevExpected) {
+        setAmount(feeYuan(COURSE_EXPENSE_CENTS[expenseDance] * clamped))
+      }
+    }
+    setExpenseSessions(clamped)
     setSaved(false)
   }
 
@@ -213,7 +268,10 @@ function EntryForm({ initial }: { initial?: Tx }) {
       }))
       metadata = { kind: 'course-fee', group: feeGroup, members: feeMembers }
     } else if (isCourseExpense && expenseDance) {
-      metadata = { kind: 'course-expense', dance: expenseDance }
+      metadata =
+        expenseSessions > 1
+          ? { kind: 'course-expense', dance: expenseDance, sessions: expenseSessions }
+          : { kind: 'course-expense', dance: expenseDance }
     }
     const input = {
       type,
@@ -235,6 +293,7 @@ function EntryForm({ initial }: { initial?: Tx }) {
       // 保留类型、分类与缴费档,方便连续记账;只清金额与缴费人
       setAmount('')
       setNote('')
+      setExpenseSessions(1)
       setMembers(ms => ms.map(m => ({ ...m, name: '', sid: '' })))
       setCsvText('')
     } catch (err) {
@@ -308,6 +367,60 @@ function EntryForm({ initial }: { initial?: Tx }) {
         )}
       </button>
 
+      {/* 智能课费推荐胶囊:非阻塞、支持跨零点回填、多舞种切换与单次跳过 */}
+      {activeSuggestion && (
+        <div className="rounded-2xl bg-indigo-50/90 p-3.5 ring-1 ring-indigo-200/80 dark:bg-indigo-950/40 dark:ring-indigo-800/60">
+          <div className="flex items-start justify-between gap-2">
+            <div className="min-w-0">
+              <p className="text-sm font-medium text-indigo-950 dark:text-indigo-100">
+                {activeSuggestion.label},要记一笔课程费用（¥{feeYuan(activeSuggestion.amountCents)}）吗?
+              </p>
+              {activeSuggestion.isCrossMidnight && (
+                <p className="mt-0.5 text-xs text-indigo-700/80 dark:text-indigo-300/80">
+                  已过零点,一键填入后日期将自动回填为 {formatDate(activeSuggestion.classDate)}
+                </p>
+              )}
+            </div>
+          </div>
+
+          {suggestions.length > 1 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {suggestions.map((s, idx) => (
+                <button
+                  key={s.key}
+                  type="button"
+                  onClick={() => setActiveSuggestionIdx(idx)}
+                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors ${
+                    s.key === activeSuggestion.key
+                      ? 'bg-indigo-600 text-white dark:bg-indigo-500'
+                      : 'bg-white/80 text-indigo-700 ring-1 ring-indigo-200 hover:bg-white dark:bg-slate-900 dark:text-indigo-300 dark:ring-indigo-800 dark:hover:bg-slate-800'
+                  }`}
+                >
+                  {DANCE_LABEL[s.dance]}
+                </button>
+              ))}
+            </div>
+          )}
+
+          <div className="mt-3 flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => applySuggestion(activeSuggestion)}
+              className="rounded-xl bg-indigo-600 px-3.5 py-1.5 text-xs font-semibold text-white shadow-xs transition-colors hover:bg-indigo-500 active:scale-[0.98] dark:bg-indigo-500 dark:hover:bg-indigo-400"
+            >
+              一键填入
+            </button>
+            <button
+              type="button"
+              onClick={() => skipSuggestion(activeSuggestion)}
+              className="rounded-xl px-3 py-1.5 text-xs font-medium text-indigo-700/80 transition-colors hover:bg-indigo-100/80 dark:text-indigo-300 dark:hover:bg-indigo-900/50"
+            >
+              跳过本次
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* 类型切换 + 二级模式 */}
       <div className="space-y-2.5">
         <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100/90 p-1 dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
@@ -366,32 +479,60 @@ function EntryForm({ initial }: { initial?: Tx }) {
 
       {/* 课程费用(支出默认模式):卡片选舞种,选中即预填课时费,分类固定为课程费用 */}
       {isCourseExpense && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {DANCES.map((d) => (
-            <button
-              key={d}
-              type="button"
-              onClick={() => chooseExpenseDance(d)}
-              className={`rounded-2xl px-3 py-2.5 text-left transition-all active:scale-[0.98] ${
-                expenseDance === d
-                  ? 'bg-rose-50 ring-2 ring-rose-500 dark:bg-rose-950/50 dark:ring-rose-400'
-                  : 'bg-white ring-1 ring-slate-200 hover:ring-slate-300 dark:bg-slate-900 dark:ring-slate-800 dark:hover:ring-slate-700'
-              }`}
-            >
-              <p
-                className={`text-sm font-semibold ${
+        <div className="space-y-3">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {DANCES.map((d) => (
+              <button
+                key={d}
+                type="button"
+                onClick={() => chooseExpenseDance(d)}
+                className={`rounded-2xl px-3 py-2.5 text-left transition-all active:scale-[0.98] ${
                   expenseDance === d
-                    ? 'text-rose-700 dark:text-rose-300'
-                    : 'text-slate-800 dark:text-slate-200'
+                    ? 'bg-rose-50 ring-2 ring-rose-500 dark:bg-rose-950/50 dark:ring-rose-400'
+                    : 'bg-white ring-1 ring-slate-200 hover:ring-slate-300 dark:bg-slate-900 dark:ring-slate-800 dark:hover:ring-slate-700'
                 }`}
               >
-                {DANCE_LABEL[d]}
-              </p>
-              <p className="mt-0.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">
-                ¥{feeYuan(COURSE_EXPENSE_CENTS[d])}
-              </p>
-            </button>
-          ))}
+                <p
+                  className={`text-sm font-semibold ${
+                    expenseDance === d
+                      ? 'text-rose-700 dark:text-rose-300'
+                      : 'text-slate-800 dark:text-slate-200'
+                  }`}
+                >
+                  {DANCE_LABEL[d]}
+                </p>
+                <p className="mt-0.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">
+                  ¥{feeYuan(COURSE_EXPENSE_CENTS[d])}
+                </p>
+              </button>
+            ))}
+          </div>
+          {expenseDance && (
+            <div className="flex items-center justify-center gap-3 text-xs text-slate-500 dark:text-slate-400">
+              <span>合记课次</span>
+              <div className="inline-flex items-center rounded-full bg-white shadow-xs ring-1 ring-slate-200 dark:bg-slate-900 dark:ring-slate-800">
+                <button
+                  type="button"
+                  disabled={expenseSessions <= 1}
+                  onClick={() => changeExpenseSessions(expenseSessions - 1)}
+                  className="rounded-full px-2.5 py-1 text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800"
+                >
+                  −
+                </button>
+                <span className="min-w-12 text-center font-medium tabular-nums text-slate-700 dark:text-slate-200">
+                  {expenseSessions} 节
+                </span>
+                <button
+                  type="button"
+                  disabled={expenseSessions >= 20}
+                  onClick={() => changeExpenseSessions(expenseSessions + 1)}
+                  className="rounded-full px-2.5 py-1 text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-30 dark:text-slate-400 dark:hover:bg-slate-800"
+                >
+                  +
+                </button>
+              </div>
+            </div>
+          )}
         </div>
       )}
 

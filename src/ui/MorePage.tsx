@@ -1,8 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { exportXlsx } from '../core/xlsx'
 import { useLedger } from '../state/ledger'
 import { usePreferences, type MotionMode, type ThemeMode } from '../state/preferences'
+import { ScheduleSection } from './ScheduleSection'
 import { Supernova } from './supernova'
 
 const KIND_LABEL: Record<string, string> = {
@@ -33,6 +33,7 @@ export function MorePage() {
     if (!txs || txs.length === 0 || exporting) return
     setExporting(true)
     try {
+      const { exportXlsx } = await import('../core/xlsx')
       await exportXlsx(txs)
     } finally {
       setExporting(false)
@@ -115,13 +116,24 @@ export function MorePage() {
         </button>
       </section>
 
+      <ScheduleSection />
+
       <section className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
         <h2 className="border-b border-slate-100 px-4 pb-2 pt-4 text-xs font-medium text-slate-400 dark:border-slate-800 dark:text-slate-500">
-          维护
+          工具与维护
         </h2>
         <button
-          onClick={() => navigate('/more/doctor')}
+          onClick={() => navigate('/more/simulate')}
           className="w-full px-4 py-3.5 text-left transition-colors hover:bg-slate-50 dark:hover:bg-slate-800/60"
+        >
+          <span className="block text-sm font-medium text-indigo-600 dark:text-indigo-400">结余推演</span>
+          <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
+            基于当前余额模拟课费与预算,支持一键转正与撤销
+          </span>
+        </button>
+        <button
+          onClick={() => navigate('/more/doctor')}
+          className="w-full border-t border-slate-100 px-4 py-3.5 text-left transition-colors hover:bg-slate-50 dark:border-slate-800 dark:hover:bg-slate-800/60"
         >
           <span className="block text-sm font-medium text-indigo-600 dark:text-indigo-400">数据体检</span>
           <span className="mt-0.5 block text-xs text-slate-400 dark:text-slate-500">
