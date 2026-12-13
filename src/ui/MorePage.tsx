@@ -6,6 +6,7 @@ import { ScheduleSection } from './ScheduleSection'
 import { Supernova } from './supernova'
 
 const KIND_LABEL: Record<string, string> = {
+  d1: 'Cloudflare D1(云端)',
   supabase: 'Supabase(云端)',
   localstorage: '浏览器本地',
   memory: '内存(演示)',
@@ -160,7 +161,10 @@ export function MorePage() {
       <div className="flex flex-col items-center gap-1 pt-8 text-center">
         <Supernova width={132} variant={resolvedTheme === 'dark' ? 'light' : 'dark'} />
         <p className="mt-3 text-xs text-slate-400 dark:text-slate-500">
-          NOVA Ledger · {store.kind === 'supabase' ? '已连接云端账本' : '当前为本地数据,仅存于此设备'}
+          NOVA Ledger ·{' '}
+          {store.kind === 'supabase' || store.kind === 'd1'
+            ? '已连接云端账本'
+            : '当前为本地数据,仅存于此设备'}
         </p>
       </div>
     </div>

@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { Tx, TxInput } from '../core/types'
 import { getStore, type LedgerStore } from '../stores'
+import { StoreError } from '../stores/interface'
 
 type Status = 'loading' | 'locked' | 'ready'
 
@@ -90,8 +91,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           await store.authenticate(password)
           setStatus('ready')
           return true
-        } catch {
-          setError('密码错误')
+        } catch (err) {
+          setError(err instanceof StoreError ? err.message : '密码错误')
           return false
         }
       },

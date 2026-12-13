@@ -1,0 +1,13 @@
+# 复制为 wrangler.toml 并填入真实 database_id(或直接在 Cloudflare Pages Dashboard 绑定 DB)
+# 创建数据库(推荐指定亚太区域 hint 以贴近深圳/香港写入):
+#   npx wrangler d1 create nova-ledger --location apac
+
+name = "nova-ledger"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "dist"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "nova-ledger"
+database_id = "<替换为 wrangler d1 create 输出的 database_id>"
+migrations_dir = "migrations"

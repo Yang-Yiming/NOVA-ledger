@@ -15,3 +15,12 @@ export const SUPABASE_ENC = {
 }
 
 export const SUPABASE_CONFIGURED = Boolean(SUPABASE_URL && SUPABASE_ENC.ct)
+
+/** 可选默认后端覆盖:设为 'd1' 时默认走同源 Cloudflare Pages Functions + D1 */
+export const DEFAULT_BACKEND: string = ((raw.VITE_BACKEND as string | undefined) ?? '').trim().toLowerCase()
+
+/** D1 API 根路径,同源部署默认为 '/api' */
+export const D1_API_BASE: string = ((raw.VITE_D1_API_BASE as string | undefined) ?? '/api').replace(
+  /\/+$/,
+  '',
+)
