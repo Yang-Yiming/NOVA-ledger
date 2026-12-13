@@ -1,26 +1,23 @@
 import { describe, expect, it } from 'bun:test'
-import { pbkdf2Sync, randomBytes } from 'node:crypto'
 import { onRequestGet as authGet, onRequestPost as authPost } from '../functions/api/auth'
 import { onRequest as txHandler } from '../functions/api/tx/[[path]]'
-import { signSessionToken, verifyPassword, verifySessionToken } from '../functions/api/_lib/auth'
-import { BOOKMARK_HEADER, type DbRow } from '../functions/api/_lib/d1'
+import { authorizeRequest, verifySecret } from '../functions/api/_lib/auth'
+import { BOOKMARK_HEADER, validateTxInput, type DbRow } from '../functions/api/_lib/d1'
 import type { D1Database, D1Env, D1PreparedStatement, D1Result } from '../functions/api/_lib/types'
 import { buildD1MigrationSql, normalizeMigrationRow } from '../scripts/migrate-supabase-to-d1'
 import { createD1Store } from '../src/stores/d1'
 
-function makePbkdf2Hash(password: string, iter = 10_000): string {
-  const salt = randomBytes(16)
-  const hash = pbkdf2Sync(password.normalize('NFKC'), salt, iter, 32, 'sha256')
-  return `pbkdf2$${iter}$${salt.toString('hex')}$${hash.toString('hex')}`
-}
-
-/** 轻量内存 D1 Mock,支持 Sessions API (withSession / getBookmark) 验证 */
-function createMockD1(): { db: D1Database; rows: Map<string, DbRow>; seenConstraints: string[] } {
+/** 轻量内存 D1 Mock,支持 Sessions API (withSession / getBookmark) 与失效 bookmark 模拟 */
+function createMockD1(options?: { failBookmark?: string }): {
+  db: D1Database
+  rows: Map<string, DbRow>
+  seenConstraints: string[]
+} {
   const rows = new Map<string, DbRow>()
   const seenConstraints: string[] = []
   let seq = 0
 
-  const makeExecutor = (bookmarkRef: { value: string }) => ({
+  const makeExecutor = (bookmarkRef: { value: string }, brokenBookmark = false) => ({
     prepare(query: string): D1PreparedStatement {
       let args: unknown[] = []
       const stmt: D1PreparedStatement = {
@@ -29,6 +26,7 @@ function createMockD1(): { db: D1Database; rows: Map<string, DbRow>; seenConstra
           return stmt
         },
         async all<T = Record<string, unknown>>(): Promise<D1Result<T>> {
+          if (brokenBookmark) throw new Error('D1 session bookmark is invalid or expired')
           const sorted = [...rows.values()].sort(
             (a, b) => b.occurred_at.localeCompare(a.occurred_at) || b.created_at.localeCompare(a.created_at),
           )
@@ -38,6 +36,7 @@ function createMockD1(): { db: D1Database; rows: Map<string, DbRow>; seenConstra
           return null
         },
         async run(): Promise<D1Result> {
+          if (brokenBookmark) throw new Error('D1 session bookmark is invalid or expired')
           if (query.startsWith('INSERT INTO transactions')) {
             const [id, type, amount_cents, category, note, occurred_at, metadata, created_at] = args
             rows.set(String(id), {
@@ -82,8 +81,14 @@ function createMockD1(): { db: D1Database; rows: Map<string, DbRow>; seenConstra
     prepare: (q) => makeExecutor({ value: 'bm-0' }).prepare(q),
     withSession(constraintOrBookmark?: string) {
       seenConstraints.push(constraintOrBookmark ?? '')
-      const bookmarkRef = { value: constraintOrBookmark && constraintOrBookmark.startsWith('bm-') ? constraintOrBookmark : `bm-${seq}` }
-      const exec = makeExecutor(bookmarkRef)
+      const broken = Boolean(options?.failBookmark && constraintOrBookmark === options.failBookmark)
+      const bookmarkRef = {
+        value:
+          !broken && constraintOrBookmark && constraintOrBookmark.startsWith('bm-')
+            ? constraintOrBookmark
+            : `bm-${seq}`,
+      }
+      const exec = makeExecutor(bookmarkRef, broken)
       return {
         prepare: exec.prepare,
         getBookmark: () => bookmarkRef.value,
@@ -94,26 +99,30 @@ function createMockD1(): { db: D1Database; rows: Map<string, DbRow>; seenConstra
   return { db, rows, seenConstraints }
 }
 
-describe('D1 auth helpers', () => {
-  it('verifies PBKDF2 password hashes and rejects wrong passwords', async () => {
-    const env: D1Env = {
-      DB: createMockD1().db,
-      LEDGER_PASSWORD_HASH: makePbkdf2Hash('nova-secret-2026'),
-      LEDGER_TOKEN_SECRET: 'token-signing-secret',
-    }
-    expect(await verifyPassword('nova-secret-2026', env)).toBe(true)
-    expect(await verifyPassword('wrong-password', env)).toBe(false)
+describe('D1 shared secret auth helpers', () => {
+  it('verifies shared secret with NFKC normalization and rejects mismatches', async () => {
+    expect(await verifySecret('nova-secret-2026', 'nova-secret-2026')).toBe(true)
+    expect(await verifySecret('ｎｏｖａ-secret-2026', 'nova-secret-2026')).toBe(true)
+    expect(await verifySecret('wrong-password', 'nova-secret-2026')).toBe(false)
   })
 
-  it('signs and verifies session tokens with expiry and tamper checks', async () => {
-    const env: D1Env = {
-      DB: createMockD1().db,
-      LEDGER_TOKEN_SECRET: 'token-signing-secret',
-    }
-    const { token } = await signSessionToken(env, 60, 1000)
-    expect(await verifySessionToken(token, env, 1030)).toBe(true)
-    expect(await verifySessionToken(token, env, 1061)).toBe(false)
-    expect(await verifySessionToken(`${token}x`, env, 1030)).toBe(false)
+  it('returns 500 when LEDGER_SECRET is not configured and 401 when bearer is invalid', async () => {
+    const mock = createMockD1()
+    const unconfiguredEnv: D1Env = { DB: mock.db }
+    const res500 = await authorizeRequest(new Request('https://ledger.example/api/tx'), unconfiguredEnv)
+    expect(res500?.status).toBe(500)
+
+    const env: D1Env = { DB: mock.db, LEDGER_SECRET: 'super-pass' }
+    const res401 = await authorizeRequest(
+      new Request('https://ledger.example/api/tx', { headers: { Authorization: 'Bearer nope' } }),
+      env,
+    )
+    expect(res401?.status).toBe(401)
+    const ok = await authorizeRequest(
+      new Request('https://ledger.example/api/tx', { headers: { Authorization: 'Bearer super-pass' } }),
+      env,
+    )
+    expect(ok).toBeNull()
   })
 })
 
@@ -122,8 +131,7 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
     const mock = createMockD1()
     const env: D1Env = {
       DB: mock.db,
-      LEDGER_PASSWORD_HASH: makePbkdf2Hash('super-pass'),
-      LEDGER_TOKEN_SECRET: 'signing-secret',
+      LEDGER_SECRET: 'super-pass',
     }
 
     // 1. Wrong password -> 401
@@ -137,7 +145,7 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
     })
     expect(badLogin.status).toBe(401)
 
-    // 2. Correct password -> 200 + token
+    // 2. Correct password -> 200
     const loginRes = await authPost({
       request: new Request('https://ledger.example/api/auth', {
         method: 'POST',
@@ -147,13 +155,11 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
       params: {},
     })
     expect(loginRes.status).toBe(200)
-    const { token } = (await loginRes.json()) as { token: string }
-    expect(token).toBeTruthy()
 
     // Verify GET /api/auth
     const checkRes = await authGet({
       request: new Request('https://ledger.example/api/auth', {
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: 'Bearer super-pass' },
       }),
       env,
       params: {},
@@ -172,7 +178,7 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
     const createRes = await txHandler({
       request: new Request('https://ledger.example/api/tx', {
         method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: 'Bearer super-pass' },
         body: JSON.stringify({
           type: 'expense',
           amountCents: 45000,
@@ -195,7 +201,7 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
     // 5. GET /api/tx passes bookmark for causal read consistency
     const listRes = await txHandler({
       request: new Request('https://ledger.example/api/tx', {
-        headers: { Authorization: `Bearer ${token}`, [BOOKMARK_HEADER]: bookmark1! },
+        headers: { Authorization: 'Bearer super-pass', [BOOKMARK_HEADER]: bookmark1! },
       }),
       env,
       params: {},
@@ -210,7 +216,7 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
     const patchRes = await txHandler({
       request: new Request(`https://ledger.example/api/tx/${created.id}`, {
         method: 'PATCH',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: 'Bearer super-pass' },
         body: JSON.stringify({ amountCents: 90000, note: '合记两节' }),
       }),
       env,
@@ -223,13 +229,33 @@ describe('Cloudflare Pages Functions /api/auth and /api/tx', () => {
     const delRes = await txHandler({
       request: new Request(`https://ledger.example/api/tx/${created.id}`, {
         method: 'DELETE',
-        headers: { Authorization: `Bearer ${token}` },
+        headers: { Authorization: 'Bearer super-pass' },
       }),
       env,
       params: { path: [created.id] },
     })
     expect(delRes.status).toBe(204)
     expect(mock.rows.size).toBe(0)
+  })
+
+  it('recovers automatically when client sends a stale/invalid D1 bookmark', async () => {
+    const mock = createMockD1({ failBookmark: 'bm-stale' })
+    const env: D1Env = { DB: mock.db, LEDGER_SECRET: 'super-pass' }
+
+    const res = await txHandler({
+      request: new Request('https://ledger.example/api/tx', {
+        headers: { Authorization: 'Bearer super-pass', [BOOKMARK_HEADER]: 'bm-stale' },
+      }),
+      env,
+      params: {},
+    })
+    expect(res.status).toBe(200)
+    expect(mock.seenConstraints).toEqual(['bm-stale', 'first-unconstrained'])
+  })
+
+  it('rejects invalid calendar dates and non-string notes in validateTxInput', () => {
+    expect('error' in validateTxInput({ type: 'expense', amountCents: 100, category: '餐饮', occurredAt: '2026-02-30' }, '2026-12-10')).toBe(true)
+    expect('error' in validateTxInput({ type: 'expense', amountCents: 100, category: '餐饮', note: 123 }, '2026-12-10')).toBe(true)
   })
 })
 
@@ -246,19 +272,40 @@ describe('Supabase -> D1 migration SQL builder', () => {
       created_at: '2026-10-10T12:00:00Z',
     })
     const sql = buildD1MigrationSql([tx])
-    expect(sql).toContain("INSERT OR REPLACE INTO transactions")
+    expect(sql).toContain('INSERT OR REPLACE INTO transactions')
     expect(sql).toContain("'O''Connor''s class'")
     expect(sql).toContain('45000')
+  })
+
+  it('rejects empty category or array metadata during migration normalization', () => {
+    expect(() =>
+      normalizeMigrationRow({
+        id: 'tx-bad-cat',
+        type: 'expense',
+        amount_cents: 100,
+        category: '   ',
+        occurred_at: '2026-10-10',
+      }),
+    ).toThrow()
+    expect(() =>
+      normalizeMigrationRow({
+        id: 'tx-bad-meta',
+        type: 'expense',
+        amount_cents: 100,
+        category: '餐饮',
+        occurred_at: '2026-10-10',
+        metadata: '[]',
+      }),
+    ).toThrow()
   })
 })
 
 describe('createD1Store client adapter', () => {
-  it('authenticates, caches token/bookmark, and performs CRUD via Pages Functions', async () => {
+  it('authenticates, caches secret/bookmark, performs CRUD, and clears cache on 401', async () => {
     const mock = createMockD1()
     const env: D1Env = {
       DB: mock.db,
-      LEDGER_PASSWORD_HASH: makePbkdf2Hash('client-pass'),
-      LEDGER_TOKEN_SECRET: 'client-secret',
+      LEDGER_SECRET: 'client-pass',
     }
 
     const storage = new Map<string, string>()
@@ -309,6 +356,12 @@ describe('createD1Store client adapter', () => {
       await store.updateTx(added.id, { note: '已核对' })
       await store.deleteTx(added.id)
       expect((await store.listTx()).length).toBe(0)
+
+      // 模拟服务端更换口令导致 401:应自动清理本地缓存避免死锁
+      env.LEDGER_SECRET = 'rotated-pass'
+      await expect(store.listTx()).rejects.toThrow('口令已失效')
+      expect(await store.isUnlocked()).toBe(false)
+      expect(storage.get('nova-ledger.d1.bookmark')).toBeUndefined()
 
       store.lock()
       expect(await store.isUnlocked()).toBe(false)

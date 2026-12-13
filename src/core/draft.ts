@@ -31,6 +31,8 @@ export interface TxDraft {
   trioScope: 'one' | 'all' | null
   members: MemberDraft[]
   expenseDance: (typeof DANCES)[number] | null
+  /** 课程费用合记课次数,默认 1 */
+  expenseSessions: number
 }
 
 /**
@@ -55,13 +57,14 @@ export function txToDraft(tx: Tx): TxDraft {
     trioScope: null,
     members: [],
     expenseDance: null,
+    expenseSessions: 1,
   }
 
   // 预设分类直接选中,否则当作自定义分类
   if (CATEGORIES[tx.type].includes(tx.category)) draft.category = tx.category
   else draft.custom = tx.category
 
-  const meta = tx.metadata as { kind?: unknown; group?: unknown; dance?: unknown }
+  const meta = tx.metadata as { kind?: unknown; group?: unknown; dance?: unknown; sessions?: unknown }
 
   // 课程缴费:重建档位、单/抱团与缴费人名单
   if (tx.type === 'income' && tx.category === '缴费收入') {
@@ -87,6 +90,9 @@ export function txToDraft(tx: Tx): TxDraft {
     ) {
       draft.expenseMode = 'course'
       draft.expenseDance = meta.dance
+      if (typeof meta.sessions === 'number' && Number.isInteger(meta.sessions) && meta.sessions >= 1) {
+        draft.expenseSessions = meta.sessions
+      }
     }
     return draft
   }

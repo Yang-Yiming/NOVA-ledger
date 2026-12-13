@@ -1,3 +1,4 @@
+import { isSingleDance } from './classes'
 import { centsToYuan } from './format'
 import { findInvisibles, hasInvisible, stripInvisible } from './text'
 import type { Tx, TxInput } from './types'
@@ -6,10 +7,11 @@ import type { Tx, TxInput } from './types'
  * 数据体检:扫全库、给出可审阅的修正建议。纯函数,不碰 store ——
  * UI 负责把建议拿给用户批准,再用 LedgerStore.updateTx 落库。
  *
- * 三类问题:
+ * 四类问题:
  * - invisible-char  字段含不可见格式字符(零宽空格/BOM/…),可自动修
  * - sid-format      清理后仍不像学号(期望 6–12 位数字),仅提示
  * - name-drift      同一学号在不同流水里姓名不一致,仅提示
+ * - missing-dance   课程费用支出未标记合法舞种,仅提示(引导编辑补齐)
  *
  * 扫描默认只覆盖已知的承载位置(缴费成员字段 / 备注 / 分类 / 课程费用舞种),
  * 不做 metadata 递归 —— 避免误改合法业务字符串。
@@ -20,7 +22,7 @@ const SID_RE = /^\d{6,12}$/
 
 const MEMBER_FIELDS = ['sid', 'name', 'dance'] as const
 
-export type IssueKind = 'invisible-char' | 'sid-format' | 'name-drift'
+export type IssueKind = 'invisible-char' | 'sid-format' | 'name-drift' | 'missing-dance'
 export type IssueSeverity = 'fix' | 'warn'
 /** 修正落点:整条流水字段 / metadata 顶层字段 / members[i] 字段 */
 export type FixScope = 'tx' | 'metadata' | 'member'
@@ -131,6 +133,21 @@ export function scanLedger(txs: Tx[]): DoctorReport {
         unsafe.push(fix)
         emptied.add('舞种')
       } else safe.push(fix)
+    }
+
+    if (tx.type === 'expense' && stripInvisible(tx.category).trim() === '课程费用') {
+      const cleanedDance = typeof meta?.dance === 'string' ? stripInvisible(meta.dance).trim() : ''
+      if (meta?.kind !== 'course-expense' || !isSingleDance(cleanedDance)) {
+        issues.push({
+          id: `missing-dance:${tx.id}`,
+          kind: 'missing-dance',
+          severity: 'warn',
+          txId: tx.id,
+          title: '课程费用缺少舞种标记',
+          detail: `${txContext(tx)} · 未关联舞种,不会计入各舞种课次统计,建议编辑补齐`,
+          fixes: [],
+        })
+      }
     }
 
     rawMembers(tx).forEach((m, i) => {

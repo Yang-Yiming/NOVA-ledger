@@ -10,6 +10,7 @@ import {
 } from 'react'
 import type { Tx, TxInput } from '../core/types'
 import { getStore, type LedgerStore } from '../stores'
+import { StoreError } from '../stores/interface'
 
 type Status = 'loading' | 'locked' | 'ready'
 
@@ -40,7 +41,7 @@ interface StoreCtxValue {
   error: string | null
   unlock(password: string): Promise<boolean>
   lock(): void
-  addTx(input: TxInput): Promise<void>
+  addTx(input: TxInput): Promise<Tx>
   updateTx(id: string, patch: Partial<TxInput>): Promise<void>
   deleteTx(id: string): Promise<void>
 }
@@ -90,8 +91,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           await store.authenticate(password)
           setStatus('ready')
           return true
-        } catch {
-          setError('密码错误')
+        } catch (err) {
+          setError(err instanceof StoreError ? err.message : '密码错误')
           return false
         }
       },
@@ -110,6 +111,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         } else {
           await refresh()
         }
+        return created
       },
       updateTx: async (id, patch) => {
         await store.updateTx(id, patch)

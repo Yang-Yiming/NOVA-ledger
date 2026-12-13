@@ -3,23 +3,9 @@ import type { Tx, TxInput } from '../core/types'
 import { D1_API_BASE } from '../env'
 import { StoreError, type LedgerStore } from './interface'
 
-const TOKEN_CACHE = 'nova-ledger.d1.token'
+const KEY_CACHE = 'nova-ledger.d1.key'
 const BOOKMARK_CACHE = 'nova-ledger.d1.bookmark'
 const BOOKMARK_HEADER = 'X-D1-Bookmark'
-
-function decodeTokenExp(token: string): number | null {
-  const dot = token.indexOf('.')
-  if (dot <= 0) return null
-  try {
-    const b64url = token.slice(0, dot)
-    const pad = '='.repeat((4 - (b64url.length % 4)) % 4)
-    const json = atob(b64url.replace(/-/g, '+').replace(/_/g, '/') + pad)
-    const parsed = JSON.parse(json) as { exp?: unknown }
-    return typeof parsed.exp === 'number' ? parsed.exp : null
-  } catch {
-    return null
-  }
-}
 
 async function readErrorMessage(res: Response, fallback: string): Promise<string> {
   try {
@@ -39,10 +25,10 @@ async function readErrorMessage(res: Response, fallback: string): Promise<string
 export function createD1Store(apiBase = D1_API_BASE): LedgerStore {
   const base = apiBase.replace(/\/+$/, '')
 
-  function getToken(): string {
-    const token = localStorage.getItem(TOKEN_CACHE)
-    if (!token) throw new StoreError('尚未解锁')
-    return token
+  function getSecret(): string {
+    const key = localStorage.getItem(KEY_CACHE)
+    if (!key) throw new StoreError('尚未解锁')
+    return key
   }
 
   function saveBookmark(res: Response): void {
@@ -50,10 +36,15 @@ export function createD1Store(apiBase = D1_API_BASE): LedgerStore {
     if (bookmark) localStorage.setItem(BOOKMARK_CACHE, bookmark)
   }
 
+  function clearSession(): void {
+    localStorage.removeItem(KEY_CACHE)
+    localStorage.removeItem(BOOKMARK_CACHE)
+  }
+
   async function request(path: string, init: RequestInit = {}): Promise<Response> {
-    const token = getToken()
+    const key = getSecret()
     const headers = new Headers(init.headers)
-    headers.set('Authorization', `Bearer ${token}`)
+    headers.set('Authorization', `Bearer ${key}`)
     const bookmark = localStorage.getItem(BOOKMARK_CACHE)
     if (bookmark) headers.set(BOOKMARK_HEADER, bookmark)
     if (init.body && !headers.has('Content-Type')) {
@@ -64,7 +55,11 @@ export function createD1Store(apiBase = D1_API_BASE): LedgerStore {
     saveBookmark(res)
 
     if (res.status === 401) {
-      throw new StoreError('凭据已失效,请到「更多」页锁定后重新解锁')
+      clearSession()
+      throw new StoreError('口令已失效,请点击重试重新解锁')
+    }
+    if (res.status >= 500) {
+      localStorage.removeItem(BOOKMARK_CACHE)
     }
     return res
   }
@@ -73,14 +68,7 @@ export function createD1Store(apiBase = D1_API_BASE): LedgerStore {
     kind: 'd1',
     requiresAuth: true,
     async isUnlocked() {
-      const token = localStorage.getItem(TOKEN_CACHE)
-      if (!token) return false
-      const exp = decodeTokenExp(token)
-      if (exp !== null && exp <= Math.floor(Date.now() / 1000)) {
-        localStorage.removeItem(TOKEN_CACHE)
-        return false
-      }
-      return true
+      return localStorage.getItem(KEY_CACHE) !== null
     },
     async authenticate(password) {
       const res = await fetch(`${base}/auth`, {
@@ -91,15 +79,10 @@ export function createD1Store(apiBase = D1_API_BASE): LedgerStore {
       if (!res.ok) {
         throw new StoreError(await readErrorMessage(res, '密码错误'))
       }
-      const data = (await res.json()) as { token?: unknown }
-      if (typeof data.token !== 'string' || !data.token) {
-        throw new StoreError('服务端未返回有效凭据')
-      }
-      localStorage.setItem(TOKEN_CACHE, data.token)
+      localStorage.setItem(KEY_CACHE, password)
     },
     lock() {
-      localStorage.removeItem(TOKEN_CACHE)
-      localStorage.removeItem(BOOKMARK_CACHE)
+      clearSession()
     },
     async listTx() {
       const res = await request('/tx', { method: 'GET' })

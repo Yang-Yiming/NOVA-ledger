@@ -1,6 +1,6 @@
 -- NOVA Ledger Cloudflare D1 初始化表结构 (SQLite)
--- 本地/远端执行:
---   npx wrangler d1 migrations apply nova-ledger --remote
+-- 远端建表执行:
+--   npx wrangler d1 execute nova-ledger --remote --file=migrations/0001_init.sql
 
 CREATE TABLE IF NOT EXISTS transactions (
   id TEXT PRIMARY KEY,

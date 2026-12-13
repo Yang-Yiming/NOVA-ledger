@@ -46,12 +46,22 @@ export function normalizeMigrationRow(row: SupabaseRow): Tx {
   if (typeof amountCents !== 'number' || !Number.isInteger(amountCents) || amountCents <= 0) {
     throw new Error(`非法金额(分): ${row.id}`)
   }
+  if (typeof row.category !== 'string' || !row.category.trim()) {
+    throw new Error(`缺少 category: ${row.id}`)
+  }
   if (!occurredAt) throw new Error(`缺少 occurred_at: ${row.id}`)
 
   let metadata: Record<string, unknown> = {}
   if (typeof row.metadata === 'string' && row.metadata.trim()) {
-    metadata = JSON.parse(row.metadata) as Record<string, unknown>
+    const parsed = JSON.parse(row.metadata) as unknown
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      throw new Error(`非法 metadata(需为对象): ${row.id}`)
+    }
+    metadata = parsed as Record<string, unknown>
   } else if (row.metadata && typeof row.metadata === 'object') {
+    if (Array.isArray(row.metadata)) {
+      throw new Error(`非法 metadata(需为对象): ${row.id}`)
+    }
     metadata = row.metadata
   }
 
@@ -59,7 +69,7 @@ export function normalizeMigrationRow(row: SupabaseRow): Tx {
     id: row.id,
     type: row.type,
     amountCents,
-    category: row.category,
+    category: row.category.trim(),
     note: row.note ?? null,
     occurredAt,
     metadata,
@@ -95,7 +105,7 @@ async function fetchFromSupabase(url: string, anonKey: string): Promise<Supabase
   const all: SupabaseRow[] = []
 
   for (let offset = 0; ; offset += pageSize) {
-    const endpoint = `${base}/rest/v1/transactions?select=*&order=occurred_at.asc,created_at.asc&limit=${pageSize}&offset=${offset}`
+    const endpoint = `${base}/rest/v1/transactions?select=*&order=occurred_at.asc,created_at.asc,id.asc&limit=${pageSize}&offset=${offset}`
     const res = await fetch(endpoint, {
       headers: {
         apikey: anonKey,

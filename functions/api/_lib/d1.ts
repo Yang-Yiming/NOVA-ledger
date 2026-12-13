@@ -4,6 +4,13 @@ export const BOOKMARK_HEADER = 'X-D1-Bookmark'
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/
 
+export function isValidISODate(value: string): boolean {
+  if (!ISO_DATE_RE.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  const dt = new Date(Date.UTC(y, m - 1, d))
+  return dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d
+}
+
 export interface DbRow {
   id: string
   type: string
@@ -76,11 +83,14 @@ export function validateTxInput(
   if (typeof r.category !== 'string' || !r.category.trim()) {
     return { error: 'category 不能为空' }
   }
-  const note = r.note === undefined || r.note === null ? null : typeof r.note === 'string' ? r.note : null
+  if (r.note !== undefined && r.note !== null && typeof r.note !== 'string') {
+    return { error: 'note 必须为字符串或 null' }
+  }
+  const note = r.note ?? null
   const occurredAt =
     typeof r.occurredAt === 'string' && r.occurredAt.trim() ? r.occurredAt.trim() : fallbackDate
-  if (!ISO_DATE_RE.test(occurredAt)) {
-    return { error: 'occurredAt 必须为 YYYY-MM-DD' }
+  if (!isValidISODate(occurredAt)) {
+    return { error: 'occurredAt 必须为合法日期 YYYY-MM-DD' }
   }
   let metadata: Record<string, unknown> = {}
   if (r.metadata !== undefined) {
@@ -136,8 +146,8 @@ export function validateTxPatch(raw: unknown): { value: ValidatedTxPatch } | { e
     patch.note = r.note
   }
   if (r.occurredAt !== undefined) {
-    if (typeof r.occurredAt !== 'string' || !ISO_DATE_RE.test(r.occurredAt.trim())) {
-      return { error: 'occurredAt 必须为 YYYY-MM-DD' }
+    if (typeof r.occurredAt !== 'string' || !isValidISODate(r.occurredAt.trim())) {
+      return { error: 'occurredAt 必须为合法日期 YYYY-MM-DD' }
     }
     patch.occurredAt = r.occurredAt.trim()
   }
@@ -151,28 +161,42 @@ export function validateTxPatch(raw: unknown): { value: ValidatedTxPatch } | { e
   return { value: patch }
 }
 
+function isBookmarkError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err)
+  return /bookmark|session/i.test(msg)
+}
+
 /**
  * 封装 D1 Sessions API(Global Read Replication):
  * - 读请求默认 first-unconstrained(或沿用客户端上次的 bookmark),让加州/香港就近读副本;
  * - 写请求默认 first-primary(或沿用 bookmark),并在响应头回传最新 bookmark 保证读写因果一致;
+ * - 若客户端携带的 bookmark 已失效(如重建库),自动降级为新 session 重试一次;
  * - 若运行环境未提供 withSession(如旧版本地模拟),自动降级直连 DB。
  */
-export function openDbSession(
+export async function withDbSession<T>(
   db: D1Database,
   request: Request,
   mode: 'read' | 'write',
-): { executor: D1QueryExecutor; getBookmark: () => string | null } {
-  if (typeof db.withSession === 'function') {
-    const incoming = request.headers.get(BOOKMARK_HEADER)?.trim()
-    const constraint = incoming || (mode === 'write' ? 'first-primary' : 'first-unconstrained')
-    const session = db.withSession(constraint)
-    return {
-      executor: session,
-      getBookmark: () => session.getBookmark(),
+  fn: (executor: D1QueryExecutor) => Promise<T>,
+): Promise<{ result: T; bookmark: string | null }> {
+  if (typeof db.withSession !== 'function') {
+    return { result: await fn(db), bookmark: null }
+  }
+
+  const defaultConstraint = mode === 'write' ? 'first-primary' : 'first-unconstrained'
+  const incoming = request.headers.get(BOOKMARK_HEADER)?.trim()
+
+  if (incoming) {
+    try {
+      const session = db.withSession(incoming)
+      const result = await fn(session)
+      return { result, bookmark: session.getBookmark() }
+    } catch (err) {
+      if (!isBookmarkError(err)) throw err
     }
   }
-  return {
-    executor: db,
-    getBookmark: () => null,
-  }
+
+  const fresh = db.withSession(defaultConstraint)
+  const result = await fn(fresh)
+  return { result, bookmark: fresh.getBookmark() }
 }

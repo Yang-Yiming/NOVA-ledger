@@ -38,12 +38,8 @@ export interface D1Database extends D1QueryExecutor {
 
 export interface D1Env {
   DB: D1Database
-  /** 推荐:由 bun scripts/d1-hash-password.ts 生成的 pbkdf2$<iter>$<salt>$<hash> */
-  LEDGER_PASSWORD_HASH?: string
-  /** 可选兜底:本地开发可直接设明文密码(服务端仍以 SHA-256 恒定时间比对) */
-  LEDGER_PASSWORD?: string
-  /** HMAC-SHA256 Token 签名密钥;未单独配置时复用密码哈希/密钥 */
-  LEDGER_TOKEN_SECRET?: string
+  /** 共享口令(配置在 Cloudflare Pages Secret,建议 16 位以上随机字符串) */
+  LEDGER_SECRET?: string
 }
 
 export interface PagesContext {

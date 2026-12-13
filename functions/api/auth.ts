@@ -1,22 +1,14 @@
-import {
-  extractBearerToken,
-  jsonResponse,
-  signSessionToken,
-  verifyPassword,
-  verifySessionToken,
-} from './_lib/auth'
+import { authorizeRequest, jsonResponse, verifySecret } from './_lib/auth'
 import type { PagesContext } from './_lib/types'
 
-/** GET /api/auth: 校验当前 Bearer Token 是否仍有效 */
+/** GET /api/auth: 校验当前 Bearer 共享口令是否有效 */
 export async function onRequestGet({ request, env }: PagesContext): Promise<Response> {
-  const token = extractBearerToken(request)
-  if (!token || !(await verifySessionToken(token, env))) {
-    return jsonResponse({ error: '未解锁或凭据已失效' }, 401)
-  }
+  const authError = await authorizeRequest(request, env)
+  if (authError) return authError
   return jsonResponse({ ok: true })
 }
 
-/** POST /api/auth: 校验共享口令并签发短期签名 Token */
+/** POST /api/auth: 校验共享口令 */
 export async function onRequestPost({ request, env }: PagesContext): Promise<Response> {
   let body: unknown
   try {
@@ -34,15 +26,19 @@ export async function onRequestPost({ request, env }: PagesContext): Promise<Res
     return jsonResponse({ error: '请输入密码' }, 400)
   }
 
-  if (!env.LEDGER_PASSWORD_HASH?.trim() && !env.LEDGER_PASSWORD?.trim()) {
-    return jsonResponse({ error: '服务端未配置 LEDGER_PASSWORD_HASH' }, 500)
+  const expected = env.LEDGER_SECRET?.trim()
+  if (!expected) {
+    return jsonResponse({ error: '服务端未配置 LEDGER_SECRET' }, 500)
   }
 
-  const ok = await verifyPassword(password, env)
-  if (!ok) {
-    return jsonResponse({ error: '密码错误' }, 401)
+  try {
+    const ok = await verifySecret(password, expected)
+    if (!ok) {
+      return jsonResponse({ error: '密码错误' }, 401)
+    }
+    return jsonResponse({ ok: true }, 200)
+  } catch (err) {
+    console.error('[api/auth] POST failed:', err)
+    return jsonResponse({ error: '鉴权校验失败' }, 500)
   }
-
-  const signed = await signSessionToken(env)
-  return jsonResponse(signed, 200)
 }

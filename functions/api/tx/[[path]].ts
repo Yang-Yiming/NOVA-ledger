@@ -1,10 +1,10 @@
-import { extractBearerToken, jsonResponse, verifySessionToken } from '../_lib/auth'
+import { authorizeRequest, jsonResponse } from '../_lib/auth'
 import {
   BOOKMARK_HEADER,
-  openDbSession,
   rowToTx,
   validateTxInput,
   validateTxPatch,
+  withDbSession,
   type DbRow,
 } from '../_lib/d1'
 import type { PagesContext } from '../_lib/types'
@@ -29,15 +29,13 @@ function todayUTCDate(): string {
 
 /**
  * Cloudflare Pages Functions: /api/tx 与 /api/tx/:id
- * 与前端同源部署,所有请求均校验 Bearer Token,并通过 D1 Sessions API 传递读写一致性 bookmark。
+ * 与前端同源部署,所有请求均校验 Bearer 共享口令,并通过 D1 Sessions API 传递读写一致性 bookmark。
  */
 export async function onRequest(ctx: PagesContext): Promise<Response> {
   const { request, env, params } = ctx
 
-  const token = extractBearerToken(request)
-  if (!token || !(await verifySessionToken(token, env))) {
-    return jsonResponse({ error: '尚未解锁或凭据已失效' }, 401)
-  }
+  const authError = await authorizeRequest(request, env)
+  if (authError) return authError
 
   if (!env.DB) {
     return jsonResponse({ error: '服务端未绑定 D1 数据库 (DB)' }, 500)
@@ -53,13 +51,20 @@ export async function onRequest(ctx: PagesContext): Promise<Response> {
   try {
     // GET /api/tx — 全量拉取流水
     if (method === 'GET' && !id) {
-      const { executor, getBookmark } = openDbSession(env.DB, request, 'read')
-      const { results } = await executor
-        .prepare(
-          'SELECT id, type, amount_cents, category, note, occurred_at, metadata, created_at FROM transactions ORDER BY occurred_at DESC, created_at DESC',
-        )
-        .all<DbRow>()
-      return jsonResponse(results.map(rowToTx), 200, { [BOOKMARK_HEADER]: getBookmark() })
+      const { result: results, bookmark } = await withDbSession(
+        env.DB,
+        request,
+        'read',
+        async (executor) => {
+          const res = await executor
+            .prepare(
+              'SELECT id, type, amount_cents, category, note, occurred_at, metadata, created_at FROM transactions ORDER BY occurred_at DESC, created_at DESC',
+            )
+            .all<DbRow>()
+          return res.results
+        },
+      )
+      return jsonResponse(results.map(rowToTx), 200, { [BOOKMARK_HEADER]: bookmark })
     }
 
     // POST /api/tx — 新增流水
@@ -76,22 +81,23 @@ export async function onRequest(ctx: PagesContext): Promise<Response> {
       const v = checked.value
       const newId = crypto.randomUUID()
       const createdAt = new Date().toISOString()
-      const { executor, getBookmark } = openDbSession(env.DB, request, 'write')
-      await executor
-        .prepare(
-          'INSERT INTO transactions (id, type, amount_cents, category, note, occurred_at, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
-        )
-        .bind(
-          newId,
-          v.type,
-          v.amountCents,
-          v.category,
-          v.note,
-          v.occurredAt,
-          JSON.stringify(v.metadata),
-          createdAt,
-        )
-        .run()
+      const { bookmark } = await withDbSession(env.DB, request, 'write', async (executor) => {
+        await executor
+          .prepare(
+            'INSERT INTO transactions (id, type, amount_cents, category, note, occurred_at, metadata, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          )
+          .bind(
+            newId,
+            v.type,
+            v.amountCents,
+            v.category,
+            v.note,
+            v.occurredAt,
+            JSON.stringify(v.metadata),
+            createdAt,
+          )
+          .run()
+      })
 
       return jsonResponse(
         {
@@ -105,7 +111,7 @@ export async function onRequest(ctx: PagesContext): Promise<Response> {
           createdAt,
         },
         201,
-        { [BOOKMARK_HEADER]: getBookmark() },
+        { [BOOKMARK_HEADER]: bookmark },
       )
     }
 
@@ -150,24 +156,29 @@ export async function onRequest(ctx: PagesContext): Promise<Response> {
 
       if (sets.length === 0) return jsonResponse({ ok: true }, 200)
 
-      const { executor, getBookmark } = openDbSession(env.DB, request, 'write')
       values.push(id)
-      const res = await executor
-        .prepare(`UPDATE transactions SET ${sets.join(', ')} WHERE id = ?`)
-        .bind(...values)
-        .run()
+      const { result: res, bookmark } = await withDbSession(
+        env.DB,
+        request,
+        'write',
+        (executor) =>
+          executor
+            .prepare(`UPDATE transactions SET ${sets.join(', ')} WHERE id = ?`)
+            .bind(...values)
+            .run(),
+      )
 
       if (res.meta?.changes === 0) {
-        return jsonResponse({ error: '记录不存在' }, 404, { [BOOKMARK_HEADER]: getBookmark() })
+        return jsonResponse({ error: '记录不存在' }, 404, { [BOOKMARK_HEADER]: bookmark })
       }
-      return jsonResponse({ ok: true }, 200, { [BOOKMARK_HEADER]: getBookmark() })
+      return jsonResponse({ ok: true }, 200, { [BOOKMARK_HEADER]: bookmark })
     }
 
     // DELETE /api/tx/:id — 删除流水
     if (method === 'DELETE' && id) {
-      const { executor, getBookmark } = openDbSession(env.DB, request, 'write')
-      await executor.prepare('DELETE FROM transactions WHERE id = ?').bind(id).run()
-      const bookmark = getBookmark()
+      const { bookmark } = await withDbSession(env.DB, request, 'write', (executor) =>
+        executor.prepare('DELETE FROM transactions WHERE id = ?').bind(id).run(),
+      )
       const headers = new Headers({ 'Cache-Control': 'no-store' })
       if (bookmark) headers.set(BOOKMARK_HEADER, bookmark)
       return new Response(null, { status: 204, headers })
@@ -175,9 +186,7 @@ export async function onRequest(ctx: PagesContext): Promise<Response> {
 
     return jsonResponse({ error: '不支持的请求方法' }, 405)
   } catch (err) {
-    return jsonResponse(
-      { error: err instanceof Error ? err.message : '数据库操作失败' },
-      500,
-    )
+    console.error('[api/tx]', err)
+    return jsonResponse({ error: '数据库操作失败' }, 500)
   }
 }

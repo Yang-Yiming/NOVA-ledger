@@ -17,19 +17,12 @@ npx wrangler d1 execute nova-ledger --remote --file=migrations/0001_init.sql
 
 （也可复制 `wrangler.toml.example` 为 `wrangler.toml` 并填入 `database_id` 用于本地 `wrangler pages dev` 联调。）
 
-## 2. 配置鉴权 Secret（隐藏数据库凭据）
+## 2. 配置共享口令 Secret（隐藏数据库凭据）
 
-生成加盐 PBKDF2 密码哈希与 Token 签名密钥：
+在 Cloudflare Pages **Settings → Environment variables（勾选 Encrypt / Secret）** 中配置单个共享口令：
+- `LEDGER_SECRET`：建议设为 16 位以上的随机共享口令（本地 `wrangler pages dev` 联调可写入 `.dev.vars`）。
 
-```bash
-bun scripts/d1-hash-password.ts "<一个足够长的共享密码>"
-```
-
-将输出的两个变量填入 Cloudflare Pages **Settings → Environment variables（勾选 Encrypt / Secret）**：
-- `LEDGER_PASSWORD_HASH`
-- `LEDGER_TOKEN_SECRET`
-
-前端不再包含任何数据库凭据，用户输入密码后请求同源 `POST /api/auth` 换取 HMAC-SHA256 签名 Bearer Token。
+前端不再包含任何数据库凭据，用户输入口令后通过同源 `POST /api/auth` 校验，并随请求携带 `Authorization: Bearer <口令>`；服务端对 `LEDGER_SECRET` 做 SHA-256 恒定时间比对（建议在 Cloudflare WAF 为 `POST /api/auth` 配置一条免费 Rate Limiting 规则防止在线爆破）。
 
 ## 3. 绑定自定义域名
 
@@ -37,7 +30,7 @@ bun scripts/d1-hash-password.ts "<一个足够长的共享密码>"
 
 ## 4. 一次性数据迁移与核对
 
-从 Supabase 导出全量记录并生成幂等 SQL：
+从 Supabase 导出全量记录并生成幂等 SQL（`SUPABASE_ANON_KEY` 可在 Supabase Dashboard → Settings → API 获取，或从已解锁浏览器的 `localStorage.getItem('nova-ledger.supabase.key')` 读取）：
 
 ```bash
 SUPABASE_URL=https://xxx.supabase.co SUPABASE_ANON_KEY=xxx \
