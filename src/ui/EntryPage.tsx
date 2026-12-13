@@ -25,18 +25,19 @@ import { useLedger } from '../state/ledger'
 
 const TYPE_STYLE: Record<TxType, { active: string; chip: string }> = {
   expense: {
-    active: 'bg-rose-600 text-white shadow-sm',
-    chip: 'bg-rose-600 text-white ring-rose-600',
+    active: 'bg-rose-600 text-white shadow-xs dark:bg-rose-500',
+    chip: 'bg-rose-600 text-white ring-rose-600 dark:bg-rose-500 dark:ring-rose-500',
   },
   income: {
-    active: 'bg-emerald-600 text-white shadow-sm',
-    chip: 'bg-emerald-600 text-white ring-emerald-600',
+    active: 'bg-emerald-600 text-white shadow-xs dark:bg-emerald-500',
+    chip: 'bg-emerald-600 text-white ring-emerald-600 dark:bg-emerald-500 dark:ring-emerald-500',
   },
 }
 
-const CHIP_OFF = 'bg-white text-slate-600 shadow-sm ring-1 ring-slate-200 hover:ring-slate-300'
+const CHIP_OFF =
+  'bg-white text-slate-600 shadow-xs ring-1 ring-slate-200 hover:ring-slate-300 dark:bg-slate-900 dark:text-slate-300 dark:ring-slate-700 dark:hover:ring-slate-600'
 const INPUT_CLS =
-  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10'
+  'w-full rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/15'
 
 const FEE_CARDS: { key: CourseFeeGroup; sub: string }[] = [
   { key: 'hypernova', sub: `¥${feeYuan(COURSE_FEE_CENTS.hypernova)} · 全舞种` },
@@ -245,11 +246,11 @@ function EntryForm({ initial }: { initial?: Tx }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="page-enter space-y-6">
+    <form onSubmit={onSubmit} className="page-enter space-y-5">
       {initial && (
         <div className="flex items-baseline justify-between px-1">
-          <p className="text-sm font-medium text-slate-500">编辑流水</p>
-          <p className="text-xs text-slate-300">
+          <p className="text-sm font-medium text-slate-500 dark:text-slate-400">编辑流水</p>
+          <p className="text-xs text-slate-400 dark:text-slate-500">
             记录于 {new Date(initial.createdAt).toLocaleString('zh-CN')}
           </p>
         </div>
@@ -258,107 +259,137 @@ function EntryForm({ initial }: { initial?: Tx }) {
         type="button"
         onClick={() => navigate('/ledger')}
         title="查看流水明细"
-        className="relative flex w-full cursor-pointer items-center justify-between overflow-hidden rounded-3xl bg-gradient-to-br from-slate-950 via-slate-950 to-indigo-900 px-5 py-4 text-left text-white ring-1 ring-indigo-400/15 transition-[filter,box-shadow] hover:brightness-110 hover:ring-indigo-400/30"
+        className="relative flex w-full cursor-pointer items-center justify-between overflow-hidden rounded-3xl bg-slate-900 px-5 py-4 text-left text-white ring-1 ring-slate-900/10 transition-colors hover:bg-slate-800/95 dark:bg-slate-900 dark:ring-slate-800 dark:hover:bg-slate-800/80"
       >
-        <p className="relative text-sm text-indigo-200/70">NOVA 余额</p>
+        <p className="relative text-sm text-slate-300">NOVA 余额</p>
         {balanceCents === null ? (
           <span
             aria-label="余额加载中"
             className="relative h-8 w-28 animate-pulse rounded-lg bg-white/10"
           />
         ) : (
-          <p
-            className={`relative text-2xl font-semibold tracking-tight tabular-nums ${
-              balanceCents < 0 ? 'text-rose-400' : 'text-white'
-            }`}
-          >
-            <span
-              className={`text-base font-normal ${
-                balanceCents < 0 ? 'text-rose-400/70' : 'text-indigo-200/70'
+          <div className="relative flex items-center gap-2">
+            <p
+              className={`text-2xl font-semibold tracking-tight tabular-nums ${
+                balanceCents < 0 ? 'text-rose-400' : 'text-white'
               }`}
             >
-              ¥
-            </span>
-            {balanceInt}
-            <span
-              className={`text-base font-normal ${
-                balanceCents < 0 ? 'text-rose-400/70' : 'text-indigo-200/70'
-              }`}
+              <span
+                className={`text-base font-normal ${
+                  balanceCents < 0 ? 'text-rose-400/70' : 'text-slate-400'
+                }`}
+              >
+                ¥
+              </span>
+              {balanceInt}
+              <span
+                className={`text-base font-normal ${
+                  balanceCents < 0 ? 'text-rose-400/70' : 'text-slate-400'
+                }`}
+              >
+                .{balanceFrac}
+              </span>
+            </p>
+            <svg
+              width="16"
+              height="16"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              className="text-slate-400"
+              aria-hidden
             >
-              .{balanceFrac}
-            </span>
-          </p>
+              <path d="m9 18 6-6-6-6" />
+            </svg>
+          </div>
         )}
       </button>
 
-      {/* 类型切换 */}
-      <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100/90 p-1">
-        {(['expense', 'income'] as const).map((t) => (
-          <button
-            key={t}
-            type="button"
-            onClick={() => {
-              setType(t)
-              setSaved(false)
-            }}
-            className={`rounded-xl py-2.5 text-sm font-medium transition-all ${
-              type === t ? TYPE_STYLE[t].active : 'text-slate-500 hover:text-slate-700'
-            }`}
-          >
-            {TYPE_LABEL[t]}
-          </button>
-        ))}
-      </div>
+      {/* 类型切换 + 二级模式 */}
+      <div className="space-y-2.5">
+        <div className="grid grid-cols-2 gap-1 rounded-2xl bg-slate-100/90 p-1 dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
+          {(['expense', 'income'] as const).map((t) => (
+            <button
+              key={t}
+              type="button"
+              onClick={() => {
+                setType(t)
+                setSaved(false)
+              }}
+              className={`rounded-xl py-2.5 text-sm font-medium transition-all ${
+                type === t
+                  ? TYPE_STYLE[t].active
+                  : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+              }`}
+            >
+              {TYPE_LABEL[t]}
+            </button>
+          ))}
+        </div>
 
-      {/* 二级模式:收入 课程缴费(默认) | 其他收入;支出 课程费用(默认) | 其他支出 */}
-      {(() => {
-        const chips =
-          type === 'income'
-            ? ([['fee', '课程缴费'], ['free', '其他收入']] as const)
-            : ([['course', '课程费用'], ['free', '其他支出']] as const)
-        const mode = type === 'income' ? incomeMode : expenseMode
-        return (
-          <div className="flex justify-center">
-            <div className="inline-flex rounded-full bg-slate-100/90 p-0.5 text-xs font-medium">
-              {chips.map(([m, label]) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => {
-                    if (type === 'income') setIncomeMode(m as 'fee' | 'free')
-                    else setExpenseMode(m as 'course' | 'free')
-                    setSaved(false)
-                  }}
-                  className={`rounded-full px-3.5 py-1.5 transition-all ${
-                    mode === m ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-400 hover:text-slate-600'
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+        {/* 二级模式:收入 课程缴费(默认) | 其他收入;支出 课程费用(默认) | 其他支出 */}
+        {(() => {
+          const chips =
+            type === 'income'
+              ? ([['fee', '课程缴费'], ['free', '其他收入']] as const)
+              : ([['course', '课程费用'], ['free', '其他支出']] as const)
+          const mode = type === 'income' ? incomeMode : expenseMode
+          return (
+            <div className="flex justify-center">
+              <div className="inline-flex rounded-full bg-slate-100/90 p-0.5 text-xs font-medium dark:bg-slate-900 dark:ring-1 dark:ring-slate-800">
+                {chips.map(([m, label]) => (
+                  <button
+                    key={m}
+                    type="button"
+                    onClick={() => {
+                      if (type === 'income') setIncomeMode(m as 'fee' | 'free')
+                      else setExpenseMode(m as 'course' | 'free')
+                      setSaved(false)
+                    }}
+                    className={`rounded-full px-3.5 py-1.5 transition-all ${
+                      mode === m
+                        ? 'bg-white text-slate-900 shadow-xs dark:bg-slate-800 dark:text-slate-100'
+                        : 'text-slate-500 hover:text-slate-700 dark:text-slate-400 dark:hover:text-slate-200'
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
             </div>
-          </div>
-        )
-      })()}
+          )
+        })()}
+      </div>
 
       {/* 课程费用(支出默认模式):卡片选舞种,选中即预填课时费,分类固定为课程费用 */}
       {isCourseExpense && (
-        <div className="flex flex-wrap justify-center gap-2">
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
           {DANCES.map((d) => (
             <button
               key={d}
               type="button"
               onClick={() => chooseExpenseDance(d)}
-              className={`w-24 rounded-2xl px-2 py-3 text-center transition-all active:scale-[0.98] ${
+              className={`rounded-2xl px-3 py-2.5 text-left transition-all active:scale-[0.98] ${
                 expenseDance === d
-                  ? 'bg-rose-50 ring-2 ring-rose-500'
-                  : 'bg-white ring-1 ring-slate-200 hover:ring-slate-300'
+                  ? 'bg-rose-50 ring-2 ring-rose-500 dark:bg-rose-950/50 dark:ring-rose-400'
+                  : 'bg-white ring-1 ring-slate-200 hover:ring-slate-300 dark:bg-slate-900 dark:ring-slate-800 dark:hover:ring-slate-700'
               }`}
             >
-              <p className={`text-sm font-semibold ${expenseDance === d ? 'text-rose-700' : 'text-slate-800'}`}>
+              <p
+                className={`text-sm font-semibold ${
+                  expenseDance === d
+                    ? 'text-rose-700 dark:text-rose-300'
+                    : 'text-slate-800 dark:text-slate-200'
+                }`}
+              >
                 {DANCE_LABEL[d]}
               </p>
-              <p className="mt-0.5 text-xs tabular-nums text-slate-400">¥{feeYuan(COURSE_EXPENSE_CENTS[d])}</p>
+              <p className="mt-0.5 text-xs tabular-nums text-slate-400 dark:text-slate-500">
+                ¥{feeYuan(COURSE_EXPENSE_CENTS[d])}
+              </p>
             </button>
           ))}
         </div>
@@ -366,7 +397,7 @@ function EntryForm({ initial }: { initial?: Tx }) {
 
       {/* 金额 */}
       <div className="flex items-baseline justify-center gap-2 py-2">
-        <span className="text-2xl font-medium text-slate-300">¥</span>
+        <span className="text-2xl font-medium text-slate-300 dark:text-slate-600">¥</span>
         <input
           value={amount}
           onChange={(e) => {
@@ -376,11 +407,13 @@ function EntryForm({ initial }: { initial?: Tx }) {
           inputMode="decimal"
           placeholder="0.00"
           autoFocus
-          className="w-48 border-none bg-transparent text-center text-5xl! font-semibold tracking-tight text-slate-900 outline-none placeholder:text-slate-200"
+          className="w-48 border-none bg-transparent text-center text-5xl! font-semibold tracking-tight text-slate-900 outline-none placeholder:text-slate-200 dark:text-slate-100 dark:placeholder:text-slate-700"
         />
       </div>
       {amount !== '' && cents === null && (
-        <p className="text-center text-sm text-red-600">金额格式:最多两位小数,如 45.5</p>
+        <p className="text-center text-sm text-red-600 dark:text-red-400">
+          金额格式:最多两位小数,如 45.5
+        </p>
       )}
 
       {/* 课程缴费(收入默认模式):卡片选档,预填金额,分类固定为缴费收入 */}
@@ -394,21 +427,27 @@ function EntryForm({ initial }: { initial?: Tx }) {
                 onClick={() => chooseFeeGroup(feeGroup === c.key ? null : c.key)}
                 className={`rounded-2xl px-3 py-3 text-left transition-all active:scale-[0.98] ${
                   feeGroup === c.key
-                    ? 'bg-emerald-50 ring-2 ring-emerald-500'
-                    : 'bg-white ring-1 ring-slate-200 hover:ring-slate-300'
+                    ? 'bg-emerald-50 ring-2 ring-emerald-500 dark:bg-emerald-950/50 dark:ring-emerald-400'
+                    : 'bg-white ring-1 ring-slate-200 hover:ring-slate-300 dark:bg-slate-900 dark:ring-slate-800 dark:hover:ring-slate-700'
                 }`}
               >
-                <p className={`text-sm font-semibold ${feeGroup === c.key ? 'text-emerald-700' : 'text-slate-800'}`}>
+                <p
+                  className={`text-sm font-semibold ${
+                    feeGroup === c.key
+                      ? 'text-emerald-700 dark:text-emerald-300'
+                      : 'text-slate-800 dark:text-slate-200'
+                  }`}
+                >
                   {FEE_GROUP_LABEL[c.key]}
                 </p>
-                <p className="mt-0.5 text-xs text-slate-400">{c.sub}</p>
+                <p className="mt-0.5 text-xs text-slate-400 dark:text-slate-500">{c.sub}</p>
               </button>
             ))}
           </div>
 
           {feeGroup === 'single' && (
             <div className="flex flex-wrap justify-center gap-2">
-              {(['all', ...DANCES] as string[]).map(d => (
+              {(['all', ...DANCES] as const).map(d => (
                 <button
                   key={d}
                   type="button"
@@ -417,11 +456,11 @@ function EntryForm({ initial }: { initial?: Tx }) {
                     singleDance === d
                       ? TYPE_STYLE.income.chip
                       : d === 'all'
-                        ? 'bg-slate-900 text-white shadow-sm'
+                        ? `${CHIP_OFF} font-medium ring-slate-300 dark:ring-slate-600`
                         : CHIP_OFF
                   }`}
                 >
-                  {d === 'all' ? `all ¥${feeYuan(COURSE_FEE_CENTS['single:all'])}` : d}
+                  {d === 'all' ? `${DANCE_LABEL.all} ¥${feeYuan(COURSE_FEE_CENTS['single:all'])}` : DANCE_LABEL[d]}
                 </button>
               ))}
             </div>
@@ -445,22 +484,22 @@ function EntryForm({ initial }: { initial?: Tx }) {
           )}
 
           {feeGroup && feePanelOpen && (
-            <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/60">
+            <div className="space-y-2 rounded-2xl bg-white p-4 shadow-sm ring-1 ring-slate-200/70 dark:bg-slate-900 dark:ring-slate-800">
               <div className="flex items-center justify-between">
-                <p className="text-xs font-medium text-slate-400">
+                <p className="text-xs font-medium text-slate-400 dark:text-slate-500">
                   缴费人{feeGroup === 'trio' ? ' · 3 人' : ''} · 学号必填
                 </p>
                 <button
                   type="button"
                   onClick={toggleCsv}
-                  className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500"
+                  className="text-xs font-medium text-indigo-600 transition-colors hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
                 >
                   {csvMode ? '取消粘贴' : '切换为粘贴'}
                 </button>
               </div>
 
               {csvMode ? (
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <textarea
                     value={csvText}
                     onChange={e => setCsvText(e.target.value)}
@@ -468,7 +507,7 @@ function EntryForm({ initial }: { initial?: Tx }) {
                     placeholder={withDance ? '1222222,alice,waacking' : '1222222,alice'}
                     className={`${INPUT_CLS} font-mono`}
                   />
-                  <p className="text-xs text-slate-400">
+                  <p className="text-xs text-slate-400 dark:text-slate-500">
                     一行一人,格式决定怎么解析;留空即 {withDance ? '学号,姓名,舞种' : '学号,姓名'}
                   </p>
                   <div className="flex items-center gap-1">
@@ -476,27 +515,27 @@ function EntryForm({ initial }: { initial?: Tx }) {
                       value={csvTemplate}
                       onChange={e => setCsvTemplate(stripInvisible(e.target.value))}
                       placeholder={defaultMemberTemplate(withDance)}
-                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2 py-1.5 font-mono text-xs outline-none transition focus:border-indigo-500"
+                      className="min-w-0 flex-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 font-mono text-xs text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400"
                     />
                     {['{sid}', '{name}', ...(withDance ? ['{dance}'] : [])].map(p => (
                       <button
                         key={p}
                         type="button"
                         onClick={() => setCsvTemplate(t => t + p)}
-                        className="shrink-0 rounded-lg bg-slate-100 px-1.5 py-1 font-mono text-xs text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700"
+                        className="shrink-0 rounded-lg bg-slate-100 px-2 py-1.5 font-mono text-xs text-slate-500 transition-colors hover:bg-slate-200 hover:text-slate-700 dark:bg-slate-800 dark:text-slate-400 dark:hover:bg-slate-700 dark:hover:text-slate-200"
                       >
                         {p}
                       </button>
                     ))}
                   </div>
-                  {templateError && <p className="text-xs text-red-600">{templateError}</p>}
+                  {templateError && <p className="text-xs text-red-600 dark:text-red-400">{templateError}</p>}
                   {csvParsed && csvParsed.errors.length > 0 && (
-                    <p className="text-xs text-red-600">
+                    <p className="text-xs text-red-600 dark:text-red-400">
                       第 {csvParsed.errors.map(e => e.line).join('、')} 行格式不对
                     </p>
                   )}
                   {csvParsed && csvParsed.errors.length === 0 && !csvApplyable && (
-                    <p className="text-xs text-amber-600">
+                    <p className="text-xs text-amber-600 dark:text-amber-400">
                       已识别 {csvParsed.members.length} 人,
                       {feeGroup === 'trio' ? '三人抱团需要 3 人' : '该档位需要 1 人'}
                     </p>
@@ -505,7 +544,7 @@ function EntryForm({ initial }: { initial?: Tx }) {
                     type="button"
                     onClick={applyCsv}
                     disabled={!csvApplyable}
-                    className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-sm transition-all active:scale-[0.98] disabled:opacity-30"
+                    className="w-full rounded-xl bg-indigo-600 py-2.5 text-sm font-semibold text-white shadow-xs transition-all hover:bg-indigo-500 active:scale-[0.98] disabled:opacity-30 dark:bg-indigo-500 dark:hover:bg-indigo-400"
                   >
                     解析并填入表单
                   </button>
@@ -530,14 +569,14 @@ function EntryForm({ initial }: { initial?: Tx }) {
                         <select
                           value={m.dance}
                           onChange={e => setMember(i, { dance: e.target.value })}
-                          className="rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm text-slate-600 outline-none transition focus:border-indigo-500"
+                          className="rounded-xl border border-slate-200 bg-white px-2 py-2 text-sm text-slate-700 outline-none transition focus:border-indigo-500 dark:border-slate-700 dark:bg-slate-800/70 dark:text-slate-200 dark:focus:border-indigo-400"
                         >
                           <option value="" disabled>
                             舞种
                           </option>
                           {DANCES.map(d => (
                             <option key={d} value={d}>
-                              {d}
+                              {DANCE_LABEL[d]}
                             </option>
                           ))}
                         </select>
@@ -577,29 +616,29 @@ function EntryForm({ initial }: { initial?: Tx }) {
         value={custom}
         onChange={(e) => setCustom(stripInvisible(e.target.value))}
         placeholder="自定义分类(可选,填写时优先使用)"
-        className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+        className="w-full rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/15"
       />
       </div>
       )}
 
       {/* 备注 + 日期 */}
-      <div className="grid grid-cols-[1fr_auto] gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-[1fr_auto]">
         <input
           value={note}
           onChange={(e) => setNote(stripInvisible(e.target.value))}
           placeholder="备注(可选)"
-          className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+          className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-100 dark:placeholder:text-slate-500 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/15"
         />
         <input
           type="date"
           value={date}
           onChange={(e) => setDate(e.target.value)}
-          className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-600 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10"
+          className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-sm text-slate-700 outline-none transition focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:focus:border-indigo-400 dark:focus:ring-indigo-400/15"
         />
       </div>
 
       {(submitError || error) && (
-        <p className="text-center text-sm text-red-600">{submitError ?? error}</p>
+        <p className="text-center text-sm text-red-600 dark:text-red-400">{submitError ?? error}</p>
       )}
 
       <div className="space-y-2">
@@ -607,12 +646,12 @@ function EntryForm({ initial }: { initial?: Tx }) {
           type="submit"
           disabled={submitting || !valid}
           aria-busy={submitting}
-          className={`w-full rounded-2xl py-4 text-base font-semibold text-white shadow-lg transition-all active:scale-[0.98] ${
+          className={`w-full rounded-2xl py-4 text-base font-semibold text-white shadow-xs transition-all active:scale-[0.98] ${
             saved
-              ? 'bg-emerald-600 shadow-emerald-600/25'
+              ? 'bg-emerald-600 dark:bg-emerald-500'
               : submitting
-                ? 'cursor-wait bg-indigo-600 opacity-85 shadow-indigo-600/25'
-                : 'bg-gradient-to-b from-indigo-500 to-indigo-600 shadow-indigo-600/25 hover:from-indigo-500 hover:to-indigo-500 disabled:opacity-30'
+                ? 'cursor-wait bg-indigo-600 opacity-85 dark:bg-indigo-500'
+                : 'bg-indigo-600 hover:bg-indigo-500 disabled:opacity-30 dark:bg-indigo-500 dark:hover:bg-indigo-400'
           }`}
         >
           {submitting ? (
@@ -647,7 +686,7 @@ function EntryForm({ initial }: { initial?: Tx }) {
             type="button"
             disabled={submitting}
             onClick={() => navigate('/ledger')}
-            className="w-full rounded-2xl py-3 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-40"
+            className="w-full rounded-2xl py-3 text-sm font-medium text-slate-500 transition-colors hover:bg-slate-100 disabled:opacity-40 dark:text-slate-400 dark:hover:bg-slate-800/70"
           >
             取消
           </button>
@@ -665,15 +704,15 @@ export function EntryPage() {
   const { txs } = useLedger()
   const { id } = useParams()
   if (!id) return <EntryForm />
-  if (!txs) return <p className="text-center text-sm text-slate-400">加载中…</p>
+  if (!txs) return <p className="text-center text-sm text-slate-400 dark:text-slate-500">加载中…</p>
   const tx = txs.find((t) => t.id === id)
   if (!tx)
     return (
       <div className="page-enter py-16 text-center">
-        <p className="text-sm text-slate-400">记录不存在或已被删除</p>
+        <p className="text-sm text-slate-400 dark:text-slate-500">记录不存在或已被删除</p>
         <Link
           to="/ledger"
-          className="mt-2 inline-block text-sm text-indigo-600 transition-colors hover:text-indigo-500"
+          className="mt-2 inline-block text-sm text-indigo-600 transition-colors hover:text-indigo-500 dark:text-indigo-400 dark:hover:text-indigo-300"
         >
           返回流水
         </Link>
